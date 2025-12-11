@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timezone Clock</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+        }
+
+        @keyframes arcReveal {
+            0% {
+                stroke-dashoffset: 2000;
+            }
+            100% {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        @keyframes waveFlow {
+            0% {
+                filter: drop-shadow(0 0 0px rgba(136, 136, 136, 0));
+            }
+            50% {
+                filter: drop-shadow(0 0 8px rgba(136, 136, 136, 0.8));
+            }
+            100% {
+                filter: drop-shadow(0 0 0px rgba(136, 136, 136, 0));
+            }
+        }
+
+        /* No transitions for instant updates */
+        .clock-hand {
+            /* No transitions - instant changes */
+        }
+
+        .clock-hand.dragging {
+            /* No transitions - instant changes */
+        }
+
+        .hour-circle {
+            /* No transitions - instant changes */
+        }
+
+        .hour-text {
+            /* No transitions - instant changes */
+        }
+
+        .arc-segment {
+            transition: stroke 0.3s cubic-bezier(0.4, 0.0, 0.2, 1),
+                        stroke-width 0.3s cubic-bezier(0.4, 0.0, 0.2, 1),
+                        opacity 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        function TimeZoneClock() {
+          const [zone1, setZone1] = useState({ city: 'New York', offset: -5, time: 1 });
+          const [zone2, setZone2] = useState({ city: 'London', offset: 0, time: 6 });
+          const [dragging, setDragging] = useState(null); // null, 'zone1', or 'zone2'
+          const [wavePhase, setWavePhase] = useState(0);
+          const clockRef = useRef(null);
+          const zone1Ref = useRef(zone1);
+          const zone2Ref = useRef(zone2);
+          const lastAngleRef = useRef(null);
+          const rafRef = useRef(null);
+          const pendingMoveRef = useRef(null);
+          const arcPathRef = useRef(null);
+
+          // Keep refs in sync
+          useEffect(() => {
+            zone1Ref.current = zone1;
+            zone2Ref.current = zone2;
+          }, [zone1, zone2]);
+
+          // Animate wave phase continuously - one wave at a time
+          useEffect(() => {
+            let animationFrame;
+            let startTime = Date.now();
+
+            const animate = () => {
+              const elapsed = Date.now() - startTime;
+              const phase = (elapsed / 3000) % 1; // 3 second cycle for one complete wave
+              setWavePhase(phase);
+              animationFrame = requestAnimationFrame(animate);
+            };
+
+            animationFrame = requestAnimationFrame(animate);
+
+            return () => {
+              if (animationFrame) {
+                cancelAnimationFrame(animationFrame);
+              }
+            };
+          }, []);
+
+          const cities = [
+            { name: 'New York', offset: -5 },
+            { name: 'Los Angeles', offset: -8 },
+            { name: 'London', offset: 0 },
+            { name: 'Paris', offset: 1 },
+            { name: 'Tokyo', offset: 9 },
+            { name: 'Sydney', offset: 11 },
+            { name: 'Dubai', offset: 4 },
+            { name: 'Mumbai', offset: 5.5 },
+            { name: 'Singapore', offset: 8 },
+            { name: 'São Paulo', offset: -3 }
+          ];
+
+          const getAngle = (hours) => {
+            return (hours % 12) * 30 - 90;
+          };
+
+          const getCoords = (angle, radius) => {
+            const rad = (angle * Math.PI) / 180;
+            return {
+              x: 200 + radius * Math.cos(rad),
+              y: 200 + radius * Math.sin(rad)
+            };
+          };
+
+          const handleStart = (e) => {
+            e.preventDefault(); // Prevent text selection and default behavior
+
+            // Detect which hand is closer to click position
+            if (!clockRef.current) return;
+
+            const rect = clockRef.current.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            const clientX = e.clientX || (e.touches && e.touches[0]?.clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0]?.clientY);
+
+            if (!clientX || !clientY) return;
+
+            const deltaX = clientX - centerX;
+            const deltaY = clientY - centerY;
+            let clickAngle = Math.atan2(deltaY, deltaX) * (180 / Math.PI);
+            clickAngle = (clickAngle + 90 + 360) % 360;
+
+            // Calculate angles for both hands (0-360 degrees)
+            const zone1Angle = ((zone1.time % 12) * 30) % 360;
+            const zone2Angle = ((zone2.time % 12) * 30) % 360;
+
+            // Calculate angular distance (shortest path around circle)
+            const diff1 = Math.min(
+              Math.abs(clickAngle - zone1Angle),
+              360 - Math.abs(clickAngle - zone1Angle)
+            );
+            const diff2 = Math.min(
+              Math.abs(clickAngle - zone2Angle),
+              360 - Math.abs(clickAngle - zone2Angle)
+            );
+
+            // Drag whichever hand is closer
+            setDragging(diff1 <= diff2 ? 'zone1' : 'zone2');
+          };
+
+          const handleEnd = () => {
+            setDragging(null);
+            lastAngleRef.current = null;
+          };
+
+          const processDrag = () => {
+            if (!pendingMoveRef.current || !dragging) return;
+
+            const { clientX, clientY } = pendingMoveRef.current;
+            pendingMoveRef.current = null;
+
+            if (!clockRef.current) return;
+
+            const rect = clockRef.current.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            const deltaX = clientX - centerX;
+            const deltaY = clientY - centerY;
+
+            let angle = Math.atan2(deltaY, deltaX) * (180 / Math.PI);
+            angle = (angle + 90 + 360) % 360;
+
+            // Convert angle to fractional hour position for smooth movement
+            let hourPosition = (angle / 30) % 12;
+
+            // Calculate timezone offset difference
+            const offsetDiff = zone1Ref.current.offset - zone2Ref.current.offset;
+
+            if (dragging === 'zone1') {
+              // Update zone1 and move zone2 to maintain offset difference
+              const isCurrentlyPM = zone1Ref.current.time >= 12;
+              let newTime1 = hourPosition;
+              if (isCurrentlyPM && hourPosition < 12) {
+                newTime1 = hourPosition + 12;
+              } else if (!isCurrentlyPM && hourPosition >= 12) {
+                newTime1 = hourPosition - 12;
+              }
+
+              // Calculate zone2 time based on offset difference
+              let newTime2 = (newTime1 - offsetDiff + 24) % 24;
+
+              setZone1(prev => ({ ...prev, time: newTime1 }));
+              setZone2(prev => ({ ...prev, time: newTime2 }));
+            } else if (dragging === 'zone2') {
+              // Update zone2 and move zone1 to maintain offset difference
+              const isCurrentlyPM = zone2Ref.current.time >= 12;
+              let newTime2 = hourPosition;
+              if (isCurrentlyPM && hourPosition < 12) {
+                newTime2 = hourPosition + 12;
+              } else if (!isCurrentlyPM && hourPosition >= 12) {
+                newTime2 = hourPosition - 12;
+              }
+
+              // Calculate zone1 time based on offset difference
+              let newTime1 = (newTime2 + offsetDiff + 24) % 24;
+
+              setZone1(prev => ({ ...prev, time: newTime1 }));
+              setZone2(prev => ({ ...prev, time: newTime2 }));
+            }
+          };
+
+          const handleMove = (clientX, clientY) => {
+            if (!dragging) return;
+
+            // Store the latest position
+            pendingMoveRef.current = { clientX, clientY };
+
+            // Schedule update using requestAnimationFrame
+            if (!rafRef.current) {
+              rafRef.current = requestAnimationFrame(() => {
+                processDrag();
+                rafRef.current = null;
+              });
+            }
+          };
+
+          useEffect(() => {
+            if (!dragging) {
+              // Cancel any pending animation frame when dragging ends
+              if (rafRef.current) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+              }
+              return;
+            }
+
+            const handleGlobalMouseMove = (e) => handleMove(e.clientX, e.clientY);
+            const handleGlobalTouchMove = (e) => {
+              if (e.touches.length > 0) {
+                e.preventDefault();
+                handleMove(e.touches[0].clientX, e.touches[0].clientY);
+              }
+            };
+            const handleGlobalEnd = () => {
+              setDragging(null);
+              lastAngleRef.current = null;
+              if (rafRef.current) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+              }
+            };
+
+            window.addEventListener('mousemove', handleGlobalMouseMove);
+            window.addEventListener('mouseup', handleGlobalEnd);
+            window.addEventListener('touchmove', handleGlobalTouchMove, { passive: false });
+            window.addEventListener('touchend', handleGlobalEnd);
+
+            return () => {
+              window.removeEventListener('mousemove', handleGlobalMouseMove);
+              window.removeEventListener('mouseup', handleGlobalEnd);
+              window.removeEventListener('touchmove', handleGlobalTouchMove);
+              window.removeEventListener('touchend', handleGlobalEnd);
+              if (rafRef.current) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+              }
+            };
+          }, [dragging]);
+
+          const updateZone1 = (cityName) => {
+            const city = cities.find(c => c.name === cityName);
+            setZone1({ city: cityName, offset: city.offset, time: zone1.time });
+            setZone2(prev => ({ ...prev, time: (zone1.time - (city.offset - prev.offset) + 24) % 24 }));
+          };
+
+          const updateZone2 = (cityName) => {
+            const city = cities.find(c => c.name === cityName);
+            setZone2({ city: cityName, offset: city.offset, time: (zone1.time - (zone1.offset - city.offset) + 24) % 24 });
+          };
+
+          const zone1Hour = Math.round(zone1.time) % 12 || 12;
+          const zone2Hour = Math.round(zone2.time) % 12 || 12;
+
+          const zone1AmPm = Math.round(zone1.time) < 12 ? 'AM' : 'PM';
+          const zone2AmPm = Math.round(zone2.time) < 12 ? 'AM' : 'PM';
+
+          // Always show AM/PM indicators on the clock
+          const zone1Time24 = Math.round(zone1.time);
+          const zone2Time24 = Math.round(zone2.time);
+          const showAmPmOnClock = true;
+
+          const zone1Angle = getAngle(zone1.time);
+          const zone2Angle = getAngle(zone2.time);
+          const zone1End = getCoords(zone1Angle, 130);
+          const zone2End = getCoords(zone2Angle, 130);
+
+          // Calculate the time difference for the arc
+          let timeDifference = zone2Time24 - zone1Time24;
+          // Normalize to show shortest path
+          if (timeDifference > 12) {
+            timeDifference = timeDifference - 24;
+          } else if (timeDifference < -12) {
+            timeDifference = timeDifference + 24;
+          }
+          const actualTimeDiff = Math.abs(timeDifference);
+          const displayTimeDiff = actualTimeDiff; // For the label
+
+          // Calculate arc flags for normal direction (zone1 → zone2)
+          const normalAngleDiff = ((zone2Angle - zone1Angle + 360) % 360);
+          const normalLargeArcFlag = normalAngleDiff > 180 ? 1 : 0;
+          const normalSweepFlag = normalAngleDiff > 180 ? 0 : 1;
+
+          // Calculate arc flags for reversed direction (zone2 → zone1) - for the shorter path
+          const reversedAngleDiff = ((zone1Angle - zone2Angle + 360) % 360);
+          const reversedLargeArcFlag = reversedAngleDiff > 180 ? 1 : 0;
+          const reversedSweepFlag = reversedAngleDiff > 180 ? 0 : 1;
+
+          // Calculate the midpoint for text placement - always from yellow to white via shortest path
+          const zone1HourCalc = Math.round(zone1.time) % 12;
+          const zone2HourCalc = Math.round(zone2.time) % 12;
+          const clockwiseDistance = (zone2HourCalc - zone1HourCalc + 12) % 12;
+
+          let midAngle;
+          if (clockwiseDistance <= 6 && clockwiseDistance > 0) {
+            // Go clockwise from zone1 to zone2
+            const diff = ((zone2Angle - zone1Angle + 360) % 360);
+            midAngle = zone1Angle + diff / 2;
+          } else if (clockwiseDistance > 6) {
+            // Go counter-clockwise from zone1 to zone2 (the shorter way)
+            const diff = ((zone1Angle - zone2Angle + 360) % 360);
+            midAngle = zone2Angle + diff / 2;
+          } else {
+            // Same position
+            midAngle = zone1Angle;
+          }
+
+          const textRadius = 230; // Further outside the clock
+          const textCoords = getCoords(midAngle, textRadius);
+
+          return (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              padding: '20px',
+              fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+              minHeight: '100vh',
+              background: '#000000',
+              touchAction: 'none'
+            }}>
+              <h1 style={{
+                color: '#ffffff',
+                marginBottom: '40px',
+                fontSize: 'clamp(1.5rem, 5vw, 2rem)',
+                fontWeight: '300',
+                letterSpacing: '0.05em',
+                textTransform: 'uppercase'
+              }}>
+                Time Zone
+              </h1>
+
+              <div style={{
+                background: '#000000',
+                padding: 'clamp(15px, 3vw, 30px)',
+                maxWidth: '100%',
+                width: '100%',
+                maxWidth: '500px'
+              }}>
+                <svg
+                  ref={clockRef}
+                  width="100%"
+                  height="auto"
+                  viewBox="-80 -80 560 560"
+                  style={{
+                    cursor: dragging ? 'grabbing' : 'grab',
+                    touchAction: 'none',
+                    maxWidth: '400px',
+                    display: 'block',
+                    margin: '0 auto',
+                    filter: 'drop-shadow(0 10px 30px rgba(255,255,255,0.1))',
+                    userSelect: 'none',
+                    WebkitUserSelect: 'none',
+                    MozUserSelect: 'none'
+                  }}
+                  onMouseDown={handleStart}
+                  onTouchStart={handleStart}
+                >
+                  {/* Clock face */}
+                  <circle cx="200" cy="200" r="180" fill="#2A2A2A" stroke="none"/>
+
+                  {/* Smooth animated arc with wave flow between the two time zones */}
+                  {(() => {
+                    // Step 1: Convert times to clock positions (0-12 scale)
+                    const clockPos1 = zone1Time24 % 12; // Yellow hand position
+                    const clockPos2 = zone2Time24 % 12; // White hand position
+
+                    // Step 2: Calculate the actual hour difference (0-23 hours)
+                    let actualTimeDifference = Math.abs(zone1Time24 - zone2Time24);
+                    // Normalize to account for crossing midnight
+                    if (actualTimeDifference > 12) {
+                      actualTimeDifference = 24 - actualTimeDifference;
+                    }
+
+                    // Step 3: Determine if yellow is ahead or behind white
+                    // Need to check which timezone is actually later in time
+                    let yellowIsAhead;
+                    const timeDiff = zone1Time24 - zone2Time24;
+                    if (Math.abs(timeDiff) <= 12) {
+                      // Direct comparison works
+                      yellowIsAhead = timeDiff > 0;
+                    } else {
+                      // Wrapped around midnight - reverse the comparison
+                      yellowIsAhead = timeDiff < 0;
+                    }
+
+                    // Step 4: Set animation start and end based on yellow's position
+                    // If yellow is BEHIND: animate WHITE → YELLOW
+                    // If yellow is AHEAD: animate YELLOW → WHITE
+                    let startPos, endPos;
+                    if (yellowIsAhead) {
+                      // Yellow ahead: animate from YELLOW to WHITE
+                      startPos = clockPos1;
+                      endPos = clockPos2;
+                    } else {
+                      // Yellow behind: animate from WHITE to YELLOW
+                      startPos = clockPos2;
+                      endPos = clockPos1;
+                    }
+
+                    // Step 5: Calculate both possible arc lengths on the clock face
+                    let clockwiseSteps = (endPos - startPos + 12) % 12;
+                    let counterClockwiseSteps = (startPos - endPos + 12) % 12;
+
+                    // Handle edge case where positions are the same
+                    if (clockwiseSteps === 0) clockwiseSteps = 12;
+                    if (counterClockwiseSteps === 0) counterClockwiseSteps = 12;
+
+                    // Step 6: Determine if we need short or long arc
+                    const useLongArc = actualTimeDifference > 6;
+                    const arcRadius = useLongArc ? 210 : 195;
+
+                    // Step 7: Determine which direction to draw the arc
+                    // We need to pick the direction that gives us the correct arc length
+                    let shouldGoClockwise;
+                    if (useLongArc) {
+                      // We want the LONGER path - pick direction with MORE steps
+                      shouldGoClockwise = clockwiseSteps > counterClockwiseSteps;
+                    } else {
+                      // We want the SHORTER path - pick direction with FEWER steps
+                      shouldGoClockwise = clockwiseSteps < counterClockwiseSteps;
+                    }
+
+                    // Step 8: Set the angles to draw in the correct direction
+                    let startAngle, endAngle;
+
+                    // Set start and end based on whether yellow is ahead/behind
+                    if (yellowIsAhead) {
+                      // Animate YELLOW → WHITE
+                      startAngle = zone1Angle;
+                      endAngle = zone2Angle;
+                    } else {
+                      // Animate WHITE → YELLOW
+                      startAngle = zone2Angle;
+                      endAngle = zone1Angle;
+                    }
+
+                    // Only draw arc if there's a difference
+                    if (displayTimeDiff === 0) return null;
+
+                    // Calculate the angle difference
+                    // If we want clockwise, use the normal calculation
+                    // If we want counter-clockwise, swap start and end
+                    let arcStartAngle, arcEndAngle;
+                    if (shouldGoClockwise) {
+                      arcStartAngle = startAngle;
+                      arcEndAngle = endAngle;
+                    } else {
+                      // Swap to make it go the other direction
+                      arcStartAngle = endAngle;
+                      arcEndAngle = startAngle;
+                    }
+
+                    const totalAngleDiff = ((arcEndAngle - arcStartAngle + 360) % 360);
+
+                    // Use the arcStartAngle for drawing, but keep track of original for wave direction
+                    startAngle = arcStartAngle;
+                    endAngle = arcEndAngle;
+
+                    // Number of segments for smooth wave effect
+                    const numSegments = 60;
+                    const segments = [];
+
+                    // Wave animation direction:
+                    // If we swapped the angles to go counter-clockwise, the wave will go backwards
+                    // relative to our intended direction, so we need to reverse it
+                    const shouldReverseWave = !shouldGoClockwise;
+
+                    for (let i = 0; i < numSegments; i++) {
+                      const segmentProgress = i / numSegments;
+                      const nextProgress = (i + 1) / numSegments;
+
+                      const segStartAngle = startAngle + totalAngleDiff * segmentProgress;
+                      const segEndAngle = startAngle + totalAngleDiff * nextProgress;
+
+                      const segStart = getCoords(segStartAngle, arcRadius);
+                      const segEnd = getCoords(segEndAngle, arcRadius);
+
+                      // Wave calculation: single traveling wave from start to end
+                      // Reverse direction if yellow is behind white
+                      const waveCenter = shouldReverseWave ? (1 - wavePhase) : wavePhase;
+                      const waveWidth = 0.15; // Width of the wave peak (15% of arc length)
+
+                      // Distance from this segment to the wave center
+                      const distanceFromWave = Math.abs(segmentProgress - waveCenter);
+
+                      // Create a smooth gaussian-like wave peak
+                      let waveIntensity = 0;
+                      if (distanceFromWave < waveWidth) {
+                        // Smooth wave using cosine for natural falloff
+                        waveIntensity = Math.cos((distanceFromWave / waveWidth) * Math.PI * 0.5);
+                      }
+
+                      // Map wave to opacity - segments fade in as wave passes
+                      const minOpacity = 0.0; // Fully transparent (black)
+                      const maxOpacity = 1.0; // Fully visible at wave peak
+                      const opacity = minOpacity + (maxOpacity - minOpacity) * waveIntensity;
+
+                      // Subtle width variation at wave peak
+                      const baseWidth = 6;
+                      const widthVariation = 2;
+                      const strokeWidth = baseWidth + widthVariation * waveIntensity;
+
+                      const segAngleDiff = ((segEndAngle - segStartAngle + 360) % 360);
+                      const segLargeArc = segAngleDiff > 180 ? 1 : 0;
+
+                      segments.push(
+                        <path
+                          key={i}
+                          d={`M ${segStart.x} ${segStart.y} A ${arcRadius} ${arcRadius} 0 ${segLargeArc} 1 ${segEnd.x} ${segEnd.y}`}
+                          fill="none"
+                          stroke="#888888"
+                          strokeWidth={strokeWidth}
+                          strokeLinecap="round"
+                          opacity={opacity}
+                        />
+                      );
+                    }
+
+                    return <g>{segments}</g>;
+                  })()}
+
+                  {/* Center dot */}
+                  <circle cx="200" cy="200" r="8" fill="#888888"/>
+
+                  {/* Hour numbers with circles */}
+                  {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hour, i) => {
+                    const angle = i * 30 - 90;
+                    const coords = getCoords(angle, 150);
+
+                    const isZone1 = hour === zone1Hour;
+                    const isZone2 = hour === zone2Hour;
+                    const isBoth = isZone1 && isZone2;
+
+                    let circleFill = 'transparent';
+                    if (isBoth) {
+                      circleFill = '#E8D44D'; // Yellow if both
+                    } else if (isZone1) {
+                      circleFill = '#E8D44D'; // Yellow for zone 1
+                    } else if (isZone2) {
+                      circleFill = '#FFFFFF'; // White for zone 2
+                    }
+
+                    let textFill = '#888888';
+                    if (isZone1 || isZone2) {
+                      textFill = '#000000'; // Black text on colored background
+                    }
+
+                    // Determine AM/PM for this hour position
+                    let hourAmPm = '';
+                    if (showAmPmOnClock && (isZone1 || isZone2)) {
+                      if (isZone1) {
+                        hourAmPm = zone1AmPm;
+                      } else if (isZone2) {
+                        hourAmPm = zone2AmPm;
+                      }
+                    }
+
+                    return (
+                      <g key={hour}>
+                        {/* Circle behind the hour */}
+                        <circle
+                          className="hour-circle"
+                          cx={coords.x}
+                          cy={coords.y}
+                          r="22"
+                          fill={circleFill}
+                          stroke="none"
+                        />
+                        {/* Hour number */}
+                        <text
+                          className="hour-text"
+                          x={coords.x}
+                          y={coords.y}
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          fontSize="24"
+                          fontWeight="700"
+                          fill={textFill}
+                        >
+                          {hour}
+                        </text>
+                        {/* AM/PM indicator with pill shape */}
+                        {hourAmPm && (
+                          <g>
+                            {/* Pill-shaped background with dark stroke for visibility */}
+                            <rect
+                              x={coords.x + (hour >= 10 ? 14 : 8)}
+                              y={coords.y - 15}
+                              width="28"
+                              height="16"
+                              rx="8"
+                              ry="8"
+                              fill={circleFill === '#E8D44D' ? '#D4C03A' : '#F5F5F5'}
+                              stroke="#2A2A2A"
+                              strokeWidth="1.5"
+                            />
+                            {/* AM/PM text */}
+                            <text
+                              x={coords.x + (hour >= 10 ? 28 : 22)}
+                              y={coords.y - 7}
+                              textAnchor="middle"
+                              dominantBaseline="middle"
+                              fontSize="10"
+                              fontWeight="700"
+                              fill="#000000"
+                            >
+                              {hourAmPm}
+                            </text>
+                          </g>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {/* Zone 2 hand (white) - drawn after hour circles so it appears on top */}
+                  <line
+                    className={`clock-hand ${dragging === 'zone2' ? 'dragging' : ''}`}
+                    x1="200"
+                    y1="200"
+                    x2={zone2End.x}
+                    y2={zone2End.y}
+                    stroke="#FFFFFF"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Zone 1 hand (yellow) - drawn after hour circles so it appears on top */}
+                  <line
+                    className={`clock-hand ${dragging === 'zone1' ? 'dragging' : ''}`}
+                    x1="200"
+                    y1="200"
+                    x2={zone1End.x}
+                    y2={zone1End.y}
+                    stroke="#E8D44D"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Time difference text - rotates to stay upright */}
+                  <text
+                    x={textCoords.x}
+                    y={textCoords.y}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fontSize="20"
+                    fontWeight="700"
+                    fill="#CCCCCC"
+                    transform={`rotate(${(() => {
+                      // Calculate rotation to keep text upright
+                      // If text is on bottom half of circle, rotate 180 to keep readable
+                      const normalizedAngle = (midAngle + 360) % 360;
+                      if (normalizedAngle > 90 && normalizedAngle < 270) {
+                        return 0; // Keep upright for bottom half
+                      }
+                      return 0; // Keep upright for top half
+                    })()} ${textCoords.x} ${textCoords.y})`}
+                  >
+                    {displayTimeDiff > 0 ? `+${displayTimeDiff}` : displayTimeDiff}
+                  </text>
+                </svg>
+
+                {/* Time difference display bar */}
+                <div style={{
+                  marginTop: 'clamp(20px, 4vw, 30px)',
+                  padding: 'clamp(16px, 4vw, 24px)',
+                  background: '#2A2A2A',
+                  borderRadius: '8px',
+                  textAlign: 'center',
+                  boxShadow: '0 2px 8px rgba(255,255,255,0.1)'
+                }}>
+                  <div style={{
+                    fontSize: 'clamp(14px, 3vw, 18px)',
+                    fontWeight: '400',
+                    color: '#FFFFFF',
+                    lineHeight: '1.5'
+                  }}>
+                    {(() => {
+                      const diffInHours = zone1.offset - zone2.offset;
+                      const hours = Math.floor(Math.abs(diffInHours));
+                      const minutes = Math.round((Math.abs(diffInHours) - hours) * 60);
+
+                      if (diffInHours === 0) {
+                        return (
+                          <>
+                            <span style={{ color: '#E8D44D', fontWeight: '700' }}>{zone1.city}</span>
+                            {' and '}
+                            <span style={{ color: '#FFFFFF', fontWeight: '700' }}>{zone2.city}</span>
+                            {' are in the same timezone'}
+                          </>
+                        );
+                      }
+
+                      let timeString;
+                      if (minutes === 0) {
+                        timeString = `${hours} hour${hours !== 1 ? 's' : ''}`;
+                      } else {
+                        timeString = `${hours}h ${minutes}m`;
+                      }
+
+                      const relationship = diffInHours > 0 ? 'ahead of' : 'behind';
+
+                      return (
+                        <>
+                          <span style={{ color: '#E8D44D', fontWeight: '700' }}>{zone1.city}</span>
+                          {' is '}
+                          <span style={{ fontWeight: '700' }}>{timeString}</span>
+                          {' ' + relationship + ' '}
+                          <span style={{ color: '#FFFFFF', fontWeight: '700' }}>{zone2.city}</span>
+                        </>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* Time displays */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 'clamp(10px, 3vw, 20px)',
+                  marginTop: 'clamp(20px, 3vw, 30px)'
+                }}>
+                  {/* Zone 1 */}
+                  <div style={{
+                    padding: 'clamp(12px, 3vw, 20px)',
+                    background: '#2A2A2A',
+                    borderRadius: '8px',
+                    boxShadow: '0 2px 8px rgba(255,255,255,0.1)'
+                  }}>
+                    <div style={{
+                      width: '100%',
+                      height: '8px',
+                      background: '#E8D44D',
+                      marginBottom: '12px',
+                      borderRadius: '3px'
+                    }}/>
+                    <select
+                      value={zone1.city}
+                      onChange={(e) => updateZone1(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '8px',
+                        fontSize: 'clamp(14px, 3vw, 16px)',
+                        border: '1px solid #444444',
+                        marginBottom: '12px',
+                        background: '#1A1A1A',
+                        color: '#ffffff',
+                        fontFamily: 'inherit',
+                        borderRadius: '4px'
+                      }}
+                    >
+                      {cities.map(city => (
+                        <option key={city.name} value={city.name}>{city.name}</option>
+                      ))}
+                    </select>
+                    <div style={{
+                      fontSize: 'clamp(28px, 6vw, 36px)',
+                      fontWeight: '300',
+                      color: '#E8D44D',
+                      fontVariantNumeric: 'tabular-nums',
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: '8px'
+                    }}>
+                      <span>{zone1Hour}</span>
+                      <span style={{
+                        fontSize: 'clamp(14px, 3vw, 18px)',
+                        color: '#888888'
+                      }}>{zone1AmPm}</span>
+                    </div>
+                  </div>
+
+                  {/* Zone 2 */}
+                  <div style={{
+                    padding: 'clamp(12px, 3vw, 20px)',
+                    background: '#2A2A2A',
+                    borderRadius: '8px',
+                    boxShadow: '0 2px 8px rgba(255,255,255,0.1)'
+                  }}>
+                    <div style={{
+                      width: '100%',
+                      height: '8px',
+                      background: '#FFFFFF',
+                      marginBottom: '12px',
+                      borderRadius: '3px'
+                    }}/>
+                    <select
+                      value={zone2.city}
+                      onChange={(e) => updateZone2(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '8px',
+                        fontSize: 'clamp(14px, 3vw, 16px)',
+                        border: '1px solid #444444',
+                        marginBottom: '12px',
+                        background: '#1A1A1A',
+                        color: '#ffffff',
+                        fontFamily: 'inherit',
+                        borderRadius: '4px'
+                      }}
+                    >
+                      {cities.map(city => (
+                        <option key={city.name} value={city.name}>{city.name}</option>
+                      ))}
+                    </select>
+                    <div style={{
+                      fontSize: 'clamp(28px, 6vw, 36px)',
+                      fontWeight: '300',
+                      color: '#FFFFFF',
+                      fontVariantNumeric: 'tabular-nums',
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: '8px'
+                    }}>
+                      <span>{zone2Hour}</span>
+                      <span style={{
+                        fontSize: 'clamp(14px, 3vw, 18px)',
+                        color: '#888888'
+                      }}>{zone2AmPm}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<TimeZoneClock />);
+    </script>
+</body>
+</html>
