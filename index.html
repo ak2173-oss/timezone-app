@@ -190,8 +190,9 @@
             let angle = Math.atan2(deltaY, deltaX) * (180 / Math.PI);
             angle = (angle + 90 + 360) % 360;
 
-            // Convert angle to fractional hour position for smooth movement
+            // Convert angle to hour position and snap to nearest half-hour (0.5 increments)
             let hourPosition = (angle / 30) % 12;
+            hourPosition = Math.round(hourPosition * 2) / 2; // Snap to nearest 0.5 (30 minutes)
 
             // Calculate timezone offset difference
             const offsetDiff = zone1Ref.current.offset - zone2Ref.current.offset;
@@ -298,11 +299,19 @@
             setZone2({ city: cityName, offset: city.offset, time: (zone1.time - (zone1.offset - city.offset) + 24) % 24 });
           };
 
-          const zone1Hour = Math.round(zone1.time) % 12 || 12;
-          const zone2Hour = Math.round(zone2.time) % 12 || 12;
+          // Calculate hour and minutes for display
+          const zone1Minutes = (zone1.time % 1) * 60;
+          const zone2Minutes = (zone2.time % 1) * 60;
 
-          const zone1AmPm = Math.round(zone1.time) < 12 ? 'AM' : 'PM';
-          const zone2AmPm = Math.round(zone2.time) < 12 ? 'AM' : 'PM';
+          const zone1Hour = Math.floor(zone1.time) % 12 || 12;
+          const zone2Hour = Math.floor(zone2.time) % 12 || 12;
+
+          const zone1AmPm = zone1.time < 12 ? 'AM' : 'PM';
+          const zone2AmPm = zone2.time < 12 ? 'AM' : 'PM';
+
+          // Format time strings with minutes if not on the hour
+          const zone1TimeString = zone1Minutes > 0 ? `${zone1Hour}:${zone1Minutes.toString().padStart(2, '0')}` : zone1Hour;
+          const zone2TimeString = zone2Minutes > 0 ? `${zone2Hour}:${zone2Minutes.toString().padStart(2, '0')}` : zone2Hour;
 
           // Always show AM/PM indicators on the clock
           const zone1Time24 = Math.round(zone1.time);
@@ -314,16 +323,23 @@
           const zone1End = getCoords(zone1Angle, 130);
           const zone2End = getCoords(zone2Angle, 130);
 
-          // Calculate the time difference for the arc
+          // Calculate the time difference based on timezone offsets
+          const offsetDifference = zone1.offset - zone2.offset;
+          const absoluteOffsetDiff = Math.abs(offsetDifference);
+
+          // Format the time difference for display
+          const diffHours = Math.floor(absoluteOffsetDiff);
+          const diffMinutes = Math.round((absoluteOffsetDiff - diffHours) * 60);
+          const displayTimeDiff = diffMinutes > 0 ? `${diffHours}:${diffMinutes.toString().padStart(2, '0')}` : diffHours;
+
+          // For arc calculation, use the actual time difference on clock
           let timeDifference = zone2Time24 - zone1Time24;
-          // Normalize to show shortest path
           if (timeDifference > 12) {
             timeDifference = timeDifference - 24;
           } else if (timeDifference < -12) {
             timeDifference = timeDifference + 24;
           }
           const actualTimeDiff = Math.abs(timeDifference);
-          const displayTimeDiff = actualTimeDiff; // For the label
 
           // Calculate arc flags for normal direction (zone1 → zone2)
           const normalAngleDiff = ((zone2Angle - zone1Angle + 360) % 360);
@@ -421,21 +437,14 @@
                       actualTimeDifference = 24 - actualTimeDifference;
                     }
 
-                    // Step 3: Determine if yellow is ahead or behind white
-                    // Need to check which timezone is actually later in time
-                    let yellowIsAhead;
-                    const timeDiff = zone1Time24 - zone2Time24;
-                    if (Math.abs(timeDiff) <= 12) {
-                      // Direct comparison works
-                      yellowIsAhead = timeDiff > 0;
-                    } else {
-                      // Wrapped around midnight - reverse the comparison
-                      yellowIsAhead = timeDiff < 0;
-                    }
+                    // Step 3: Determine if yellow is ahead or behind white based on timezone offset
+                    // This matches the text description below (e.g., "New York is 3 hours ahead of Los Angeles")
+                    const offsetDiff = zone1.offset - zone2.offset;
+                    const yellowIsAhead = offsetDiff > 0;
 
                     // Step 4: Set animation start and end based on yellow's position
-                    // If yellow is BEHIND: animate WHITE → YELLOW
-                    // If yellow is AHEAD: animate YELLOW → WHITE
+                    // If yellow is AHEAD: animate YELLOW → WHITE (yellow is further ahead in time)
+                    // If yellow is BEHIND: animate WHITE → YELLOW (white is further ahead in time)
                     let startPos, endPos;
                     if (yellowIsAhead) {
                       // Yellow ahead: animate from YELLOW to WHITE
@@ -485,7 +494,7 @@
                     }
 
                     // Only draw arc if there's a difference
-                    if (displayTimeDiff === 0) return null;
+                    if (absoluteOffsetDiff === 0) return null;
 
                     // Calculate the angle difference
                     // If we want clockwise, use the normal calculation
@@ -572,119 +581,160 @@
                   {/* Center dot */}
                   <circle cx="200" cy="200" r="8" fill="#888888"/>
 
-                  {/* Hour numbers with circles */}
-                  {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hour, i) => {
-                    const angle = i * 30 - 90;
-                    const coords = getCoords(angle, 150);
-
-                    const isZone1 = hour === zone1Hour;
-                    const isZone2 = hour === zone2Hour;
-                    const isBoth = isZone1 && isZone2;
-
-                    let circleFill = 'transparent';
-                    if (isBoth) {
-                      circleFill = '#E8D44D'; // Yellow if both
-                    } else if (isZone1) {
-                      circleFill = '#E8D44D'; // Yellow for zone 1
-                    } else if (isZone2) {
-                      circleFill = '#FFFFFF'; // White for zone 2
-                    }
-
-                    let textFill = '#888888';
-                    if (isZone1 || isZone2) {
-                      textFill = '#000000'; // Black text on colored background
-                    }
-
-                    // Determine AM/PM for this hour position
-                    let hourAmPm = '';
-                    if (showAmPmOnClock && (isZone1 || isZone2)) {
-                      if (isZone1) {
-                        hourAmPm = zone1AmPm;
-                      } else if (isZone2) {
-                        hourAmPm = zone2AmPm;
-                      }
-                    }
-
+                  {/* 30-minute indicator dots */}
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
+                    const angle = i * 30 + 15 - 90; // 15 degrees offset = halfway between hours
+                    const coords = getCoords(angle, 130);
                     return (
-                      <g key={hour}>
-                        {/* Circle behind the hour */}
-                        <circle
-                          className="hour-circle"
-                          cx={coords.x}
-                          cy={coords.y}
-                          r="22"
-                          fill={circleFill}
-                          stroke="none"
-                        />
-                        {/* Hour number */}
-                        <text
-                          className="hour-text"
-                          x={coords.x}
-                          y={coords.y}
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                          fontSize="24"
-                          fontWeight="700"
-                          fill={textFill}
-                        >
-                          {hour}
-                        </text>
-                        {/* AM/PM indicator with pill shape */}
-                        {hourAmPm && (
-                          <g>
-                            {/* Pill-shaped background with dark stroke for visibility */}
-                            <rect
-                              x={coords.x + (hour >= 10 ? 14 : 8)}
-                              y={coords.y - 15}
-                              width="28"
-                              height="16"
-                              rx="8"
-                              ry="8"
-                              fill={circleFill === '#E8D44D' ? '#D4C03A' : '#F5F5F5'}
-                              stroke="#2A2A2A"
-                              strokeWidth="1.5"
-                            />
-                            {/* AM/PM text */}
-                            <text
-                              x={coords.x + (hour >= 10 ? 28 : 22)}
-                              y={coords.y - 7}
-                              textAnchor="middle"
-                              dominantBaseline="middle"
-                              fontSize="10"
-                              fontWeight="700"
-                              fill="#000000"
-                            >
-                              {hourAmPm}
-                            </text>
-                          </g>
-                        )}
-                      </g>
+                      <circle
+                        key={`half-${i}`}
+                        cx={coords.x}
+                        cy={coords.y}
+                        r="4"
+                        fill="#555555"
+                      />
                     );
                   })}
 
-                  {/* Zone 2 hand (white) - drawn after hour circles so it appears on top */}
-                  <line
-                    className={`clock-hand ${dragging === 'zone2' ? 'dragging' : ''}`}
-                    x1="200"
-                    y1="200"
-                    x2={zone2End.x}
-                    y2={zone2End.y}
-                    stroke="#FFFFFF"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                  />
+                  {/* Hour numbers - always visible on clock face */}
+                  {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hour, i) => {
+                    const angle = i * 30 - 90;
+                    const coords = getCoords(angle, 130);
 
-                  {/* Zone 1 hand (yellow) - drawn after hour circles so it appears on top */}
-                  <line
-                    className={`clock-hand ${dragging === 'zone1' ? 'dragging' : ''}`}
-                    x1="200"
-                    y1="200"
-                    x2={zone1End.x}
-                    y2={zone1End.y}
-                    stroke="#E8D44D"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                  />
+                    return (
+                      <text
+                        key={hour}
+                        className="hour-text"
+                        x={coords.x}
+                        y={coords.y}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fontSize="24"
+                        fontWeight="700"
+                        fill="#888888"
+                      >
+                        {hour}
+                      </text>
+                    );
+                  })}
+
+                  {/* Zone 2 hand with integrated circle (white) */}
+                  <g className={`clock-hand ${dragging === 'zone2' ? 'dragging' : ''}`}>
+                    {/* Hand line */}
+                    <line
+                      x1="200"
+                      y1="200"
+                      x2={zone2End.x}
+                      y2={zone2End.y}
+                      stroke="#FFFFFF"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                    />
+                    {/* Circle at the end of the hand */}
+                    <circle
+                      cx={zone2End.x}
+                      cy={zone2End.y}
+                      r="22"
+                      fill="#FFFFFF"
+                      stroke="none"
+                    />
+                    {/* Hour number */}
+                    <text
+                      x={zone2End.x}
+                      y={zone2End.y}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize="24"
+                      fontWeight="700"
+                      fill="#000000"
+                    >
+                      {zone2Hour}
+                    </text>
+                    {/* AM/PM indicator */}
+                    <g>
+                      <rect
+                        x={zone2End.x + (zone2Hour >= 10 ? 14 : 8)}
+                        y={zone2End.y - 15}
+                        width="28"
+                        height="16"
+                        rx="8"
+                        ry="8"
+                        fill="#F5F5F5"
+                        stroke="#2A2A2A"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        x={zone2End.x + (zone2Hour >= 10 ? 28 : 22)}
+                        y={zone2End.y - 7}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fontSize="10"
+                        fontWeight="700"
+                        fill="#000000"
+                      >
+                        {zone2AmPm}
+                      </text>
+                    </g>
+                  </g>
+
+                  {/* Zone 1 hand with integrated circle (yellow) */}
+                  <g className={`clock-hand ${dragging === 'zone1' ? 'dragging' : ''}`}>
+                    {/* Hand line */}
+                    <line
+                      x1="200"
+                      y1="200"
+                      x2={zone1End.x}
+                      y2={zone1End.y}
+                      stroke="#E8D44D"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                    />
+                    {/* Circle at the end of the hand */}
+                    <circle
+                      cx={zone1End.x}
+                      cy={zone1End.y}
+                      r="22"
+                      fill="#E8D44D"
+                      stroke="none"
+                    />
+                    {/* Hour number */}
+                    <text
+                      x={zone1End.x}
+                      y={zone1End.y}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize="24"
+                      fontWeight="700"
+                      fill="#000000"
+                    >
+                      {zone1Hour}
+                    </text>
+                    {/* AM/PM indicator */}
+                    <g>
+                      <rect
+                        x={zone1End.x + (zone1Hour >= 10 ? 14 : 8)}
+                        y={zone1End.y - 15}
+                        width="28"
+                        height="16"
+                        rx="8"
+                        ry="8"
+                        fill="#D4C03A"
+                        stroke="#2A2A2A"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        x={zone1End.x + (zone1Hour >= 10 ? 28 : 22)}
+                        y={zone1End.y - 7}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fontSize="10"
+                        fontWeight="700"
+                        fill="#000000"
+                      >
+                        {zone1AmPm}
+                      </text>
+                    </g>
+                  </g>
 
                   {/* Time difference text - rotates to stay upright */}
                   <text
@@ -705,7 +755,7 @@
                       return 0; // Keep upright for top half
                     })()} ${textCoords.x} ${textCoords.y})`}
                   >
-                    {displayTimeDiff > 0 ? `+${displayTimeDiff}` : displayTimeDiff}
+                    {absoluteOffsetDiff > 0 ? `+${displayTimeDiff}` : displayTimeDiff}
                   </text>
                 </svg>
 
@@ -811,7 +861,7 @@
                       alignItems: 'baseline',
                       gap: '8px'
                     }}>
-                      <span>{zone1Hour}</span>
+                      <span>{zone1TimeString}</span>
                       <span style={{
                         fontSize: 'clamp(14px, 3vw, 18px)',
                         color: '#888888'
@@ -861,7 +911,7 @@
                       alignItems: 'baseline',
                       gap: '8px'
                     }}>
-                      <span>{zone2Hour}</span>
+                      <span>{zone2TimeString}</span>
                       <span style={{
                         fontSize: 'clamp(14px, 3vw, 18px)',
                         color: '#888888'
