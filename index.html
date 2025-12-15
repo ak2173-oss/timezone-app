@@ -34,13 +34,17 @@
             }
         }
 
-        /* No transitions for instant updates */
+        /* Smooth transitions when not dragging */
         .clock-hand {
-            /* No transitions - instant changes */
+            transition: none;
+        }
+
+        .clock-hand.snapping {
+            transition: all 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
         }
 
         .clock-hand.dragging {
-            /* No transitions - instant changes */
+            transition: none;
         }
 
         .hour-circle {
@@ -69,6 +73,8 @@
           const [zone2, setZone2] = useState({ city: 'London', offset: 0, time: 6 });
           const [dragging, setDragging] = useState(null); // null, 'zone1', or 'zone2'
           const [wavePhase, setWavePhase] = useState(0);
+          const [sliderDragging, setSliderDragging] = useState(false);
+          const [isSnapping, setIsSnapping] = useState(false);
           const clockRef = useRef(null);
           const zone1Ref = useRef(zone1);
           const zone2Ref = useRef(zone2);
@@ -76,6 +82,9 @@
           const rafRef = useRef(null);
           const pendingMoveRef = useRef(null);
           const arcPathRef = useRef(null);
+          const sliderRef = useRef(null);
+          const sliderStartXRef = useRef(null);
+          const sliderAccumulatedRef = useRef(0);
 
           // Keep refs in sync
           useEffect(() => {
@@ -299,6 +308,82 @@
             setZone2({ city: cityName, offset: city.offset, time: (zone1.time - (zone1.offset - city.offset) + 24) % 24 });
           };
 
+          // Infinite slider handlers
+          const handleSliderStart = (e) => {
+            e.preventDefault();
+            setSliderDragging(true);
+            const clientX = e.clientX || (e.touches && e.touches[0]?.clientX);
+            sliderStartXRef.current = clientX;
+          };
+
+          const handleSliderMove = (e) => {
+            if (!sliderDragging) return;
+
+            const clientX = e.clientX || (e.touches && e.touches[0]?.clientX);
+            if (!clientX || sliderStartXRef.current === null) return;
+
+            const deltaX = clientX - sliderStartXRef.current;
+
+            // Accumulate small movements
+            sliderAccumulatedRef.current += deltaX;
+            sliderStartXRef.current = clientX;
+
+            // Check if either timezone has half-hour offset
+            const hasHalfHourOffset = (zone1.offset % 1 !== 0) || (zone2.offset % 1 !== 0);
+
+            // For half-hour timezones, snap to 30-min intervals (0.5 hour)
+            // For whole-hour timezones, snap to 1 hour intervals
+            const snapIncrement = hasHalfHourOffset ? 0.5 : 1;
+            const pixelsPerIncrement = hasHalfHourOffset ? 15 : 30;
+
+            // Only update when accumulated movement is significant enough
+            if (Math.abs(sliderAccumulatedRef.current) < pixelsPerIncrement) return;
+
+            const offsetDiff = zone1.offset - zone2.offset;
+
+            // Determine direction and snap to next/previous increment
+            const direction = sliderAccumulatedRef.current > 0 ? snapIncrement : -snapIncrement;
+            let newTime1 = (zone1.time + direction + 24) % 24;
+            let newTime2 = (newTime1 - offsetDiff + 24) % 24;
+
+            // Reset accumulator
+            sliderAccumulatedRef.current = 0;
+
+            // Trigger haptic feedback
+            if ('vibrate' in navigator) {
+              navigator.vibrate(10);
+            }
+
+            setZone1(prev => ({ ...prev, time: newTime1 }));
+            setZone2(prev => ({ ...prev, time: newTime2 }));
+          };
+
+          const handleSliderEnd = () => {
+            setSliderDragging(false);
+            sliderStartXRef.current = null;
+            sliderAccumulatedRef.current = 0;
+            // Time is already snapped during drag, no need to snap again
+          };
+
+          useEffect(() => {
+            if (!sliderDragging) return;
+
+            const handleGlobalMove = (e) => handleSliderMove(e);
+            const handleGlobalEnd = () => handleSliderEnd();
+
+            window.addEventListener('mousemove', handleGlobalMove);
+            window.addEventListener('mouseup', handleGlobalEnd);
+            window.addEventListener('touchmove', handleGlobalMove, { passive: false });
+            window.addEventListener('touchend', handleGlobalEnd);
+
+            return () => {
+              window.removeEventListener('mousemove', handleGlobalMove);
+              window.removeEventListener('mouseup', handleGlobalEnd);
+              window.removeEventListener('touchmove', handleGlobalMove);
+              window.removeEventListener('touchend', handleGlobalEnd);
+            };
+          }, [sliderDragging, zone1.time]);
+
           // Calculate hour and minutes for display
           const zone1Minutes = (zone1.time % 1) * 60;
           const zone2Minutes = (zone2.time % 1) * 60;
@@ -378,29 +463,18 @@
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              padding: '20px',
+              padding: '5px',
               fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
               minHeight: '100vh',
               background: '#000000',
               touchAction: 'none'
             }}>
-              <h1 style={{
-                color: '#ffffff',
-                marginBottom: '40px',
-                fontSize: 'clamp(1.5rem, 5vw, 2rem)',
-                fontWeight: '300',
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase'
-              }}>
-                Time Zone
-              </h1>
-
               <div style={{
                 background: '#000000',
-                padding: 'clamp(15px, 3vw, 30px)',
+                padding: '0',
                 maxWidth: '100%',
                 width: '100%',
-                maxWidth: '500px'
+                maxWidth: '100%'
               }}>
                 <svg
                   ref={clockRef}
@@ -410,7 +484,7 @@
                   style={{
                     cursor: dragging ? 'grabbing' : 'grab',
                     touchAction: 'none',
-                    maxWidth: '400px',
+                    maxWidth: '95vw',
                     display: 'block',
                     margin: '0 auto',
                     filter: 'drop-shadow(0 10px 30px rgba(255,255,255,0.1))',
@@ -421,108 +495,57 @@
                   onMouseDown={handleStart}
                   onTouchStart={handleStart}
                 >
-                  {/* Clock face */}
+                  {/* Clock face with animated stroke */}
                   <circle cx="200" cy="200" r="180" fill="#2A2A2A" stroke="none"/>
 
-                  {/* Smooth animated arc with wave flow between the two time zones */}
+                  {/* Animated arc on circle outline between hour hands */}
                   {(() => {
-                    // Step 1: Convert times to clock positions (0-12 scale)
-                    const clockPos1 = zone1Time24 % 12; // Yellow hand position
-                    const clockPos2 = zone2Time24 % 12; // White hand position
+                    if (absoluteOffsetDiff === 0) return null;
 
-                    // Step 2: Calculate the actual hour difference (0-23 hours)
-                    let actualTimeDifference = Math.abs(zone1Time24 - zone2Time24);
-                    // Normalize to account for crossing midnight
-                    if (actualTimeDifference > 12) {
-                      actualTimeDifference = 24 - actualTimeDifference;
-                    }
+                    // Calculate arc between the two hands on the circle outline
+                    const circleRadius = 180;
 
-                    // Step 3: Determine if yellow is ahead or behind white based on timezone offset
-                    // This matches the text description below (e.g., "New York is 3 hours ahead of Los Angeles")
+                    // Determine animation direction based on "ahead of" or "behind"
                     const offsetDiff = zone1.offset - zone2.offset;
                     const yellowIsAhead = offsetDiff > 0;
 
-                    // Step 4: Set animation start and end based on yellow's position
-                    // If yellow is AHEAD: animate YELLOW → WHITE (yellow is further ahead in time)
-                    // If yellow is BEHIND: animate WHITE → YELLOW (white is further ahead in time)
-                    let startPos, endPos;
-                    if (yellowIsAhead) {
-                      // Yellow ahead: animate from YELLOW to WHITE
-                      startPos = clockPos1;
-                      endPos = clockPos2;
-                    } else {
-                      // Yellow behind: animate from WHITE to YELLOW
-                      startPos = clockPos2;
-                      endPos = clockPos1;
-                    }
-
-                    // Step 5: Calculate both possible arc lengths on the clock face
-                    let clockwiseSteps = (endPos - startPos + 12) % 12;
-                    let counterClockwiseSteps = (startPos - endPos + 12) % 12;
-
-                    // Handle edge case where positions are the same
-                    if (clockwiseSteps === 0) clockwiseSteps = 12;
-                    if (counterClockwiseSteps === 0) counterClockwiseSteps = 12;
-
-                    // Step 6: Determine if we need short or long arc
-                    const useLongArc = actualTimeDifference > 6;
-                    const arcRadius = useLongArc ? 210 : 195;
-
-                    // Step 7: Determine which direction to draw the arc
-                    // We need to pick the direction that gives us the correct arc length
-                    let shouldGoClockwise;
-                    if (useLongArc) {
-                      // We want the LONGER path - pick direction with MORE steps
-                      shouldGoClockwise = clockwiseSteps > counterClockwiseSteps;
-                    } else {
-                      // We want the SHORTER path - pick direction with FEWER steps
-                      shouldGoClockwise = clockwiseSteps < counterClockwiseSteps;
-                    }
-
-                    // Step 8: Set the angles to draw in the correct direction
                     let startAngle, endAngle;
 
-                    // Set start and end based on whether yellow is ahead/behind
+                    // If yellow is BEHIND: animate WHITE → YELLOW (from ahead timezone to behind timezone)
+                    // If yellow is AHEAD: animate YELLOW → WHITE (from ahead timezone to behind timezone)
+                    // Animation always goes from the "ahead" timezone to the "behind" timezone
                     if (yellowIsAhead) {
-                      // Animate YELLOW → WHITE
+                      // Yellow is ahead: start at yellow, end at white
                       startAngle = zone1Angle;
                       endAngle = zone2Angle;
                     } else {
-                      // Animate WHITE → YELLOW
+                      // Yellow is behind: start at white, end at yellow
                       startAngle = zone2Angle;
                       endAngle = zone1Angle;
                     }
 
-                    // Only draw arc if there's a difference
-                    if (absoluteOffsetDiff === 0) return null;
+                    // Calculate both possible arc lengths and choose shortest
+                    const clockwiseDiff = ((endAngle - startAngle + 360) % 360);
+                    const counterClockwiseDiff = 360 - clockwiseDiff;
 
-                    // Calculate the angle difference
-                    // If we want clockwise, use the normal calculation
-                    // If we want counter-clockwise, swap start and end
-                    let arcStartAngle, arcEndAngle;
-                    if (shouldGoClockwise) {
-                      arcStartAngle = startAngle;
-                      arcEndAngle = endAngle;
-                    } else {
-                      // Swap to make it go the other direction
-                      arcStartAngle = endAngle;
-                      arcEndAngle = startAngle;
+                    // If counter-clockwise is shorter, swap direction
+                    let finalStartAngle = startAngle;
+                    let finalEndAngle = endAngle;
+                    let totalAngleDiff = clockwiseDiff;
+
+                    if (counterClockwiseDiff < clockwiseDiff) {
+                      // Swap to go counter-clockwise (shorter path)
+                      finalStartAngle = endAngle;
+                      finalEndAngle = startAngle;
+                      totalAngleDiff = counterClockwiseDiff;
                     }
 
-                    const totalAngleDiff = ((arcEndAngle - arcStartAngle + 360) % 360);
+                    startAngle = finalStartAngle;
+                    endAngle = finalEndAngle;
 
-                    // Use the arcStartAngle for drawing, but keep track of original for wave direction
-                    startAngle = arcStartAngle;
-                    endAngle = arcEndAngle;
-
-                    // Number of segments for smooth wave effect
+                    // Draw arc as segments with wave animation
                     const numSegments = 60;
                     const segments = [];
-
-                    // Wave animation direction:
-                    // If we swapped the angles to go counter-clockwise, the wave will go backwards
-                    // relative to our intended direction, so we need to reverse it
-                    const shouldReverseWave = !shouldGoClockwise;
 
                     for (let i = 0; i < numSegments; i++) {
                       const segmentProgress = i / numSegments;
@@ -531,30 +554,24 @@
                       const segStartAngle = startAngle + totalAngleDiff * segmentProgress;
                       const segEndAngle = startAngle + totalAngleDiff * nextProgress;
 
-                      const segStart = getCoords(segStartAngle, arcRadius);
-                      const segEnd = getCoords(segEndAngle, arcRadius);
+                      const segStart = getCoords(segStartAngle, circleRadius);
+                      const segEnd = getCoords(segEndAngle, circleRadius);
 
-                      // Wave calculation: single traveling wave from start to end
-                      // Reverse direction if yellow is behind white
-                      const waveCenter = shouldReverseWave ? (1 - wavePhase) : wavePhase;
-                      const waveWidth = 0.15; // Width of the wave peak (15% of arc length)
+                      // Wave calculation
+                      const waveCenter = wavePhase;
+                      const waveWidth = 0.15;
 
-                      // Distance from this segment to the wave center
                       const distanceFromWave = Math.abs(segmentProgress - waveCenter);
 
-                      // Create a smooth gaussian-like wave peak
                       let waveIntensity = 0;
                       if (distanceFromWave < waveWidth) {
-                        // Smooth wave using cosine for natural falloff
                         waveIntensity = Math.cos((distanceFromWave / waveWidth) * Math.PI * 0.5);
                       }
 
-                      // Map wave to opacity - segments fade in as wave passes
-                      const minOpacity = 0.0; // Fully transparent (black)
-                      const maxOpacity = 1.0; // Fully visible at wave peak
+                      const minOpacity = 0.0;
+                      const maxOpacity = 1.0;
                       const opacity = minOpacity + (maxOpacity - minOpacity) * waveIntensity;
 
-                      // Subtle width variation at wave peak
                       const baseWidth = 6;
                       const widthVariation = 2;
                       const strokeWidth = baseWidth + widthVariation * waveIntensity;
@@ -565,7 +582,7 @@
                       segments.push(
                         <path
                           key={i}
-                          d={`M ${segStart.x} ${segStart.y} A ${arcRadius} ${arcRadius} 0 ${segLargeArc} 1 ${segEnd.x} ${segEnd.y}`}
+                          d={`M ${segStart.x} ${segStart.y} A ${circleRadius} ${circleRadius} 0 ${segLargeArc} 1 ${segEnd.x} ${segEnd.y}`}
                           fill="none"
                           stroke="#888888"
                           strokeWidth={strokeWidth}
@@ -581,20 +598,25 @@
                   {/* Center dot */}
                   <circle cx="200" cy="200" r="8" fill="#888888"/>
 
-                  {/* 30-minute indicator dots */}
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
-                    const angle = i * 30 + 15 - 90; // 15 degrees offset = halfway between hours
-                    const coords = getCoords(angle, 130);
-                    return (
-                      <circle
-                        key={`half-${i}`}
-                        cx={coords.x}
-                        cy={coords.y}
-                        r="4"
-                        fill="#555555"
-                      />
-                    );
-                  })}
+                  {/* 30-minute indicator dots - only show if timezone has half-hour offset */}
+                  {(() => {
+                    const hasHalfHourOffset = (zone1.offset % 1 !== 0) || (zone2.offset % 1 !== 0);
+                    if (!hasHalfHourOffset) return null;
+
+                    return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
+                      const angle = i * 30 + 15 - 90; // 15 degrees offset = halfway between hours
+                      const coords = getCoords(angle, 130);
+                      return (
+                        <circle
+                          key={`half-${i}`}
+                          cx={coords.x}
+                          cy={coords.y}
+                          r="4"
+                          fill="#555555"
+                        />
+                      );
+                    });
+                  })()}
 
                   {/* Hour numbers - always visible on clock face */}
                   {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hour, i) => {
@@ -619,7 +641,7 @@
                   })}
 
                   {/* Zone 2 hand with integrated circle (white) */}
-                  <g className={`clock-hand ${dragging === 'zone2' ? 'dragging' : ''}`}>
+                  <g className={`clock-hand ${dragging === 'zone2' ? 'dragging' : ''} ${isSnapping ? 'snapping' : ''}`}>
                     {/* Hand line */}
                     <line
                       x1="200"
@@ -678,7 +700,7 @@
                   </g>
 
                   {/* Zone 1 hand with integrated circle (yellow) */}
-                  <g className={`clock-hand ${dragging === 'zone1' ? 'dragging' : ''}`}>
+                  <g className={`clock-hand ${dragging === 'zone1' ? 'dragging' : ''} ${isSnapping ? 'snapping' : ''}`}>
                     {/* Hand line */}
                     <line
                       x1="200"
@@ -761,16 +783,16 @@
 
                 {/* Time difference display bar */}
                 <div style={{
-                  marginTop: 'clamp(20px, 4vw, 30px)',
-                  padding: 'clamp(16px, 4vw, 24px)',
+                  marginTop: 'clamp(10px, 2vw, 15px)',
+                  padding: 'clamp(14px, 3.5vw, 18px)',
                   background: '#2A2A2A',
                   borderRadius: '8px',
                   textAlign: 'center',
                   boxShadow: '0 2px 8px rgba(255,255,255,0.1)'
                 }}>
                   <div style={{
-                    fontSize: 'clamp(14px, 3vw, 18px)',
-                    fontWeight: '400',
+                    fontSize: 'clamp(16px, 4vw, 20px)',
+                    fontWeight: '500',
                     color: '#FFFFFF',
                     lineHeight: '1.5'
                   }}>
@@ -816,21 +838,21 @@
                 <div style={{
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
-                  gap: 'clamp(10px, 3vw, 20px)',
-                  marginTop: 'clamp(20px, 3vw, 30px)'
+                  gap: 'clamp(8px, 2vw, 12px)',
+                  marginTop: 'clamp(10px, 2vw, 15px)'
                 }}>
                   {/* Zone 1 */}
                   <div style={{
-                    padding: 'clamp(12px, 3vw, 20px)',
+                    padding: 'clamp(10px, 2.5vw, 14px)',
                     background: '#2A2A2A',
                     borderRadius: '8px',
                     boxShadow: '0 2px 8px rgba(255,255,255,0.1)'
                   }}>
                     <div style={{
                       width: '100%',
-                      height: '8px',
+                      height: '6px',
                       background: '#E8D44D',
-                      marginBottom: '12px',
+                      marginBottom: '8px',
                       borderRadius: '3px'
                     }}/>
                     <select
@@ -838,10 +860,10 @@
                       onChange={(e) => updateZone1(e.target.value)}
                       style={{
                         width: '100%',
-                        padding: '8px',
-                        fontSize: 'clamp(14px, 3vw, 16px)',
+                        padding: '6px',
+                        fontSize: 'clamp(13px, 3vw, 15px)',
                         border: '1px solid #444444',
-                        marginBottom: '12px',
+                        marginBottom: '8px',
                         background: '#1A1A1A',
                         color: '#ffffff',
                         fontFamily: 'inherit',
@@ -853,7 +875,7 @@
                       ))}
                     </select>
                     <div style={{
-                      fontSize: 'clamp(28px, 6vw, 36px)',
+                      fontSize: 'clamp(24px, 5.5vw, 32px)',
                       fontWeight: '300',
                       color: '#E8D44D',
                       fontVariantNumeric: 'tabular-nums',
@@ -871,16 +893,16 @@
 
                   {/* Zone 2 */}
                   <div style={{
-                    padding: 'clamp(12px, 3vw, 20px)',
+                    padding: 'clamp(10px, 2.5vw, 14px)',
                     background: '#2A2A2A',
                     borderRadius: '8px',
                     boxShadow: '0 2px 8px rgba(255,255,255,0.1)'
                   }}>
                     <div style={{
                       width: '100%',
-                      height: '8px',
+                      height: '6px',
                       background: '#FFFFFF',
-                      marginBottom: '12px',
+                      marginBottom: '8px',
                       borderRadius: '3px'
                     }}/>
                     <select
@@ -888,10 +910,10 @@
                       onChange={(e) => updateZone2(e.target.value)}
                       style={{
                         width: '100%',
-                        padding: '8px',
-                        fontSize: 'clamp(14px, 3vw, 16px)',
+                        padding: '6px',
+                        fontSize: 'clamp(13px, 3vw, 15px)',
                         border: '1px solid #444444',
-                        marginBottom: '12px',
+                        marginBottom: '8px',
                         background: '#1A1A1A',
                         color: '#ffffff',
                         fontFamily: 'inherit',
@@ -903,7 +925,7 @@
                       ))}
                     </select>
                     <div style={{
-                      fontSize: 'clamp(28px, 6vw, 36px)',
+                      fontSize: 'clamp(24px, 5.5vw, 32px)',
                       fontWeight: '300',
                       color: '#FFFFFF',
                       fontVariantNumeric: 'tabular-nums',
@@ -917,6 +939,66 @@
                         color: '#888888'
                       }}>{zone2AmPm}</span>
                     </div>
+                  </div>
+                </div>
+
+                {/* Infinite Dial Slider - Moved to bottom */}
+                <div
+                  ref={sliderRef}
+                  onMouseDown={handleSliderStart}
+                  onTouchStart={handleSliderStart}
+                  style={{
+                    marginTop: 'clamp(10px, 2vw, 15px)',
+                    height: '50px',
+                    background: '#2A2A2A',
+                    borderRadius: '30px',
+                    position: 'relative',
+                    overflow: 'hidden',
+                    cursor: sliderDragging ? 'grabbing' : 'grab',
+                    touchAction: 'none',
+                    userSelect: 'none',
+                    WebkitUserSelect: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.3), 0 2px 8px rgba(255,255,255,0.1)'
+                  }}
+                >
+                  {/* Gradient track */}
+                  <div style={{
+                    position: 'absolute',
+                    top: '50%',
+                    left: 0,
+                    right: 0,
+                    height: '4px',
+                    transform: 'translateY(-50%)',
+                    background: 'linear-gradient(90deg, #E8D44D 0%, #FFFFFF 100%)',
+                    opacity: 0.3
+                  }}/>
+
+                  {/* Center indicator */}
+                  <div style={{
+                    position: 'absolute',
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    width: '3px',
+                    height: '30px',
+                    background: 'rgba(255,255,255,0.5)',
+                    borderRadius: '2px'
+                  }}/>
+
+                  {/* Drag instruction text */}
+                  <div style={{
+                    fontSize: 'clamp(12px, 2.5vw, 14px)',
+                    color: sliderDragging ? '#FFFFFF' : '#888888',
+                    fontWeight: '500',
+                    letterSpacing: '0.5px',
+                    transition: 'color 0.2s',
+                    pointerEvents: 'none',
+                    textTransform: 'uppercase'
+                  }}>
+                    {sliderDragging ? '← Slide to adjust time →' : 'Drag to rotate'}
                   </div>
                 </div>
               </div>
