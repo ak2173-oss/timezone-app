@@ -26,12 +26,12 @@
         .app-shell {
             max-width: 480px;
             margin: 0 auto;
-            padding: 16px;
+            padding: 12px 16px;
             min-height: 100vh;
             min-height: 100dvh;
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 6px;
         }
 
         @media (min-width: 768px) {
@@ -94,7 +94,7 @@
 
         .clock-wrap {
             width: 100%;
-            max-width: 420px;
+            max-width: min(92vw, 350px);
             margin: 0 auto;
             aspect-ratio: 1 / 1;
             position: relative;
@@ -112,7 +112,7 @@
             user-select: none;
             -webkit-user-select: none;
             -moz-user-select: none;
-            filter: drop-shadow(0 10px 30px rgba(255,255,255,0.08));
+            filter: drop-shadow(0 20px 34px rgba(0,0,0,0.85)) drop-shadow(0 4px 10px rgba(0,0,0,0.6));
             display: block;
             border-radius: 50%;
         }
@@ -129,7 +129,7 @@
         }
 
         .diff-banner {
-            padding: 16px;
+            padding: 12px 16px;
             background: #141414;
             border-radius: 12px;
             text-align: center;
@@ -154,18 +154,18 @@
         .zone-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 10px;
+            gap: 8px;
         }
 
         .zone-card {
-            padding: 14px;
+            padding: 11px 10px;
             background: #141414;
             border-radius: 12px;
             border: 1px solid #1f1f1f;
             min-width: 0;
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 9px;
         }
 
         .zone-bar {
@@ -182,8 +182,9 @@
 
         .zone-select {
             width: 100%;
-            padding: 9px 32px 9px 12px;
-            font-size: 14px;
+            padding: 7px 22px 7px 11px;
+            font-size: 16px;  /* >=16px stops iOS Safari auto-zooming on focus */
+            letter-spacing: -0.2px;
             font-weight: 500;
             background: #0a0a0a;
             color: #fff;
@@ -207,7 +208,7 @@
 
         .zone-select-caret {
             position: absolute;
-            right: 12px;
+            right: 8px;
             top: 50%;
             transform: translateY(-50%);
             pointer-events: none;
@@ -221,10 +222,21 @@
             font-variant-numeric: tabular-nums;
         }
 
+        @keyframes zoneTimeRoll {
+            from { opacity: 0; transform: translateY(0.2em); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
         .zone-time-main {
             font-size: 28px;
             font-weight: 300;
             line-height: 1;
+            display: inline-block;
+            animation: zoneTimeRoll 0.22s cubic-bezier(.2,.8,.2,1);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .zone-time-main { animation: none; }
         }
 
         @media (min-width: 768px) {
@@ -247,57 +259,84 @@
             text-transform: uppercase;
         }
 
-        .slider {
-            margin-top: 4px;
-            height: 48px;
-            background: #141414;
-            border: 1px solid #1f1f1f;
-            border-radius: 999px;
+        /* Ruler scrub picker */
+        .ruler {
             position: relative;
+            height: 68px;
+            margin-top: 2px;
+            background: #121212;
+            border: 1px solid #1f1f1f;
+            border-radius: 14px;
             overflow: hidden;
             cursor: grab;
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%);
+                    mask-image: linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%);
+        }
+        .ruler.grabbing { cursor: grabbing; }
+        .ruler:focus-visible {
+            outline: 2px solid #E8D44D;
+            outline-offset: 2px;
         }
 
-        .slider.grabbing { cursor: grabbing; }
-
-        .slider-track {
+        .ruler-track {
             position: absolute;
+            top: 0;
             left: 0;
-            right: 0;
-            top: 50%;
-            height: 4px;
-            transform: translateY(-50%);
-            background: linear-gradient(90deg, #E8D44D 0%, #fff 100%);
-            opacity: 0.25;
+            height: 100%;
+            transform: translate3d(0,0,0);
+            transition: transform 0.28s cubic-bezier(.2,.8,.2,1);
+            will-change: transform;
         }
+        .ruler-track.dragging { transition: none; }
 
-        .slider-tick {
+        .ruler-tick {
             position: absolute;
-            top: 50%;
+            bottom: 21px;
+            width: 1px;
+            background: #3a3a3a;
+            border-radius: 1px;
+        }
+        .ruler-tick.q    { height: 9px;  background: #333; }
+        .ruler-tick.half { height: 14px; background: #555; }
+        .ruler-tick.hour { height: 25px; width: 2px; background: #7d7d7d; }
+
+        .ruler-num {
+            position: absolute;
+            bottom: 3px;
+            transform: translateX(-50%);
+            font-size: 11px;
+            font-weight: 600;
+            color: #6f6f6f;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.3px;
+        }
+
+        .ruler-center {
+            position: absolute;
+            top: 22px;
+            bottom: 17px;
             left: 50%;
-            transform: translate(-50%, -50%);
-            width: 3px;
-            height: 24px;
-            background: rgba(255,255,255,0.4);
+            width: 2px;
+            margin-left: -1px;
+            background: #E8D44D;
             border-radius: 2px;
-        }
-
-        .slider-label {
-            font-size: 12px;
-            color: #888;
-            font-weight: 500;
-            letter-spacing: 0.6px;
-            text-transform: uppercase;
+            box-shadow: 0 0 10px rgba(232,212,77,0.55);
             pointer-events: none;
+            z-index: 3;
         }
-
-        .slider.grabbing .slider-label { color: #fff; }
+        .ruler-center::before {
+            content: "";
+            position: absolute;
+            top: -6px; left: 50%;
+            transform: translateX(-50%);
+            width: 0; height: 0;
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-top: 6px solid #E8D44D;
+        }
 
         .footer {
             margin-top: auto;
@@ -318,6 +357,11 @@
             font-family: inherit;
         }
 
+        /* Keyboard hints are desktop-only; reclaim the space on phones */
+        @media (max-width: 767px) {
+            .footer { display: none; }
+        }
+
         .sr-only {
             position: absolute;
             width: 1px; height: 1px;
@@ -327,6 +371,38 @@
             white-space: nowrap;
             border: 0;
         }
+
+        /* ---------- Light theme ---------- */
+        html[data-theme="light"] body { background: #ECECF0; color: #1C1C1E; }
+        html[data-theme="light"] .clock-svg { filter: drop-shadow(0 8px 18px rgba(0,0,0,0.16)) drop-shadow(0 2px 5px rgba(0,0,0,0.10)); }
+        html[data-theme="light"] .header h1 { color: #9A9AA0; }
+        html[data-theme="light"] .pill-btn { background: #E7E7EC; border-color: #D4D4DB; color: #1C1C1E; }
+        html[data-theme="light"] .pill-btn:hover { background: #dcdce2; }
+        html[data-theme="light"] .pill-btn:active { background: #d2d2da; }
+        html[data-theme="light"] .pill-btn.primary { background: #C99A2E; border-color: #C99A2E; color: #fff; }
+        html[data-theme="light"] .pill-btn.primary:hover { background: #d9a838; }
+        html[data-theme="light"] .diff-banner { background: #FFFFFF; border-color: #E4E4EA; }
+        html[data-theme="light"] .diff-banner-text { color: #44444A; }
+        html[data-theme="light"] .diff-banner .yellow { color: #B07D12; }
+        html[data-theme="light"] .diff-banner .white { color: #2A2A2E; }
+        html[data-theme="light"] .diff-banner .bold { color: #1C1C1E; }
+        html[data-theme="light"] .zone-card { background: #FFFFFF; border-color: #E4E4EA; }
+        html[data-theme="light"] .zone-bar.yellow { background: #C99A2E; }
+        html[data-theme="light"] .zone-bar.white { background: #3A3A3C; }
+        html[data-theme="light"] .zone-select { background: #F3F3F6; color: #1C1C1E; border-color: #D4D4DB; }
+        html[data-theme="light"] .zone-select-caret { color: #8A8A90; }
+        html[data-theme="light"] .zone-time.yellow .zone-time-main { color: #B07D12; }
+        html[data-theme="light"] .zone-time.white .zone-time-main { color: #2A2A2E; }
+        html[data-theme="light"] .zone-time-suffix { color: #8A8A90; }
+        html[data-theme="light"] .zone-tz-label { color: #8A8A90; }
+        html[data-theme="light"] .ruler { background: #FFFFFF; border-color: #E4E4EA; }
+        html[data-theme="light"] .ruler-tick { background: #CFCFD6; }
+        html[data-theme="light"] .ruler-tick.q { background: #D8D8DE; }
+        html[data-theme="light"] .ruler-tick.half { background: #AEAEB6; }
+        html[data-theme="light"] .ruler-tick.hour { background: #7C7C84; }
+        html[data-theme="light"] .ruler-num { color: #8A8A90; }
+        html[data-theme="light"] .ruler-center { background: #C99A2E; box-shadow: 0 0 10px rgba(201,154,46,0.45); }
+        html[data-theme="light"] .ruler-center::before { border-top-color: #C99A2E; }
     </style>
 </head>
 <body>
@@ -335,42 +411,81 @@
     <script type="text/babel">
         const { useState, useRef, useEffect, useMemo, useCallback } = React;
 
+        // Cross-platform haptic tick.
+        //  • Android / browsers with the Vibration API  -> navigator.vibrate
+        //  • iOS Safari (17.4+) -> toggle a hidden native <input switch>, which
+        //    fires a subtle Taptic tick. Best-effort: silent where unsupported.
+        //  • For reliable iOS haptics, wrap in Capacitor + @capacitor/haptics later.
+        const haptic = (() => {
+            let sw = null;
+            const ensure = () => {
+                if (sw || typeof document === 'undefined') return sw;
+                try {
+                    const label = document.createElement('label');
+                    label.setAttribute('aria-hidden', 'true');
+                    // Kept on-screen but invisible so programmatic clicks never scroll the page.
+                    label.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
+                    const inp = document.createElement('input');
+                    inp.type = 'checkbox';
+                    inp.setAttribute('switch', '');
+                    inp.tabIndex = -1;
+                    label.appendChild(inp);
+                    document.body.appendChild(label);
+                    sw = inp;
+                } catch (e) { /* no-op */ }
+                return sw;
+            };
+            return (ms = 6) => {
+                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(ms);
+                }
+                const i = ensure();
+                if (i) { try { i.click(); if (i.blur) i.blur(); } catch (e) { /* no-op */ } }
+            };
+        })();
+
+        // Ruler scrub constants
+        const RULER_PXH = 56;       // pixels per hour
+        const RULER_SNAP = 0.5;     // snap granularity (30 min — half & hour marks only)
+        const RULER_H_MIN = -24;    // rendered tick range (hours); scroll wraps infinitely
+        const RULER_H_MAX = 48;
+
         const CITIES = [
-            { name: 'New York',     tz: 'America/New_York' },
-            { name: 'Los Angeles',  tz: 'America/Los_Angeles' },
-            { name: 'Chicago',      tz: 'America/Chicago' },
-            { name: 'Denver',       tz: 'America/Denver' },
-            { name: 'Anchorage',    tz: 'America/Anchorage' },
-            { name: 'Honolulu',     tz: 'Pacific/Honolulu' },
-            { name: 'Toronto',      tz: 'America/Toronto' },
-            { name: 'Mexico City',  tz: 'America/Mexico_City' },
-            { name: 'São Paulo',    tz: 'America/Sao_Paulo' },
-            { name: 'Buenos Aires', tz: 'America/Argentina/Buenos_Aires' },
-            { name: 'London',       tz: 'Europe/London' },
-            { name: 'Dublin',       tz: 'Europe/Dublin' },
-            { name: 'Lisbon',       tz: 'Europe/Lisbon' },
-            { name: 'Paris',        tz: 'Europe/Paris' },
-            { name: 'Berlin',       tz: 'Europe/Berlin' },
-            { name: 'Madrid',       tz: 'Europe/Madrid' },
-            { name: 'Rome',         tz: 'Europe/Rome' },
-            { name: 'Athens',       tz: 'Europe/Athens' },
-            { name: 'Istanbul',     tz: 'Europe/Istanbul' },
-            { name: 'Moscow',       tz: 'Europe/Moscow' },
-            { name: 'Cairo',        tz: 'Africa/Cairo' },
-            { name: 'Lagos',        tz: 'Africa/Lagos' },
-            { name: 'Johannesburg', tz: 'Africa/Johannesburg' },
-            { name: 'Dubai',        tz: 'Asia/Dubai' },
-            { name: 'Tehran',       tz: 'Asia/Tehran' },
-            { name: 'Mumbai',       tz: 'Asia/Kolkata' },
-            { name: 'Karachi',      tz: 'Asia/Karachi' },
-            { name: 'Bangkok',      tz: 'Asia/Bangkok' },
-            { name: 'Singapore',    tz: 'Asia/Singapore' },
-            { name: 'Hong Kong',    tz: 'Asia/Hong_Kong' },
-            { name: 'Shanghai',     tz: 'Asia/Shanghai' },
-            { name: 'Seoul',        tz: 'Asia/Seoul' },
-            { name: 'Tokyo',        tz: 'Asia/Tokyo' },
-            { name: 'Sydney',       tz: 'Australia/Sydney' },
-            { name: 'Auckland',     tz: 'Pacific/Auckland' },
+            { name: 'New York',     code: 'JFK', tz: 'America/New_York' },
+            { name: 'Los Angeles',  code: 'LAX', tz: 'America/Los_Angeles' },
+            { name: 'Chicago',      code: 'ORD', tz: 'America/Chicago' },
+            { name: 'Denver',       code: 'DEN', tz: 'America/Denver' },
+            { name: 'Anchorage',    code: 'ANC', tz: 'America/Anchorage' },
+            { name: 'Honolulu',     code: 'HNL', tz: 'Pacific/Honolulu' },
+            { name: 'Toronto',      code: 'YYZ', tz: 'America/Toronto' },
+            { name: 'Mexico City',  code: 'MEX', tz: 'America/Mexico_City' },
+            { name: 'São Paulo',    code: 'GRU', tz: 'America/Sao_Paulo' },
+            { name: 'Buenos Aires', code: 'EZE', tz: 'America/Argentina/Buenos_Aires' },
+            { name: 'London',       code: 'LHR', tz: 'Europe/London' },
+            { name: 'Dublin',       code: 'DUB', tz: 'Europe/Dublin' },
+            { name: 'Lisbon',       code: 'LIS', tz: 'Europe/Lisbon' },
+            { name: 'Paris',        code: 'CDG', tz: 'Europe/Paris' },
+            { name: 'Berlin',       code: 'BER', tz: 'Europe/Berlin' },
+            { name: 'Madrid',       code: 'MAD', tz: 'Europe/Madrid' },
+            { name: 'Rome',         code: 'FCO', tz: 'Europe/Rome' },
+            { name: 'Athens',       code: 'ATH', tz: 'Europe/Athens' },
+            { name: 'Istanbul',     code: 'IST', tz: 'Europe/Istanbul' },
+            { name: 'Moscow',       code: 'SVO', tz: 'Europe/Moscow' },
+            { name: 'Cairo',        code: 'CAI', tz: 'Africa/Cairo' },
+            { name: 'Lagos',        code: 'LOS', tz: 'Africa/Lagos' },
+            { name: 'Johannesburg', code: 'JNB', tz: 'Africa/Johannesburg' },
+            { name: 'Dubai',        code: 'DXB', tz: 'Asia/Dubai' },
+            { name: 'Tehran',       code: 'IKA', tz: 'Asia/Tehran' },
+            { name: 'Mumbai',       code: 'BOM', tz: 'Asia/Kolkata' },
+            { name: 'Karachi',      code: 'KHI', tz: 'Asia/Karachi' },
+            { name: 'Bangkok',      code: 'BKK', tz: 'Asia/Bangkok' },
+            { name: 'Singapore',    code: 'SIN', tz: 'Asia/Singapore' },
+            { name: 'Hong Kong',    code: 'HKG', tz: 'Asia/Hong_Kong' },
+            { name: 'Shanghai',     code: 'PVG', tz: 'Asia/Shanghai' },
+            { name: 'Seoul',        code: 'ICN', tz: 'Asia/Seoul' },
+            { name: 'Tokyo',        code: 'HND', tz: 'Asia/Tokyo' },
+            { name: 'Sydney',       code: 'SYD', tz: 'Australia/Sydney' },
+            { name: 'Auckland',     code: 'AKL', tz: 'Pacific/Auckland' },
         ];
 
         // Hours from UTC for an IANA timezone at a given instant. Handles DST.
@@ -448,28 +563,58 @@
             const [mode24, setMode24] = useState(false);
             const [dragging, setDragging] = useState(null);
             const [wavePhase, setWavePhase] = useState(0);
-            const [sliderDragging, setSliderDragging] = useState(false);
+            const [rulerDragging, setRulerDragging] = useState(false);
+            const [theme, setTheme] = useState(() => {
+                try { return localStorage.getItem('tzTheme') === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; }
+            });
 
             const clockRef = useRef(null);
             const zone1Ref = useRef(zone1);
             const zone2Ref = useRef(zone2);
+            const animA1Ref = useRef(getAngle(zone1.time));  // eased hand angles (deg)
+            const animA2Ref = useRef(getAngle(zone2.time));
             const rafRef = useRef(null);
             const pendingMoveRef = useRef(null);
-            const sliderStartXRef = useRef(null);
-            const sliderAccumulatedRef = useRef(0);
+            const rulerRef = useRef(null);
+            const rulerTrackRef = useRef(null);
+            const rulerScrubRef = useRef(zone1.time);   // continuous (unsnapped) scrub time
+            const rulerStartXRef = useRef(null);
+            const rulerStartScrubRef = useRef(0);
+            const rulerLastSnapRef = useRef((Math.round(zone1.time / RULER_SNAP) * RULER_SNAP) % 24);
+            const rulerRafRef = useRef(null);
+            const rulerPendingXRef = useRef(null);
 
             useEffect(() => { zone1Ref.current = zone1; zone2Ref.current = zone2; }, [zone1, zone2]);
+
+            // Theme: reflect on <html data-theme>, persist, and tint the iOS status bar.
+            useEffect(() => {
+                document.documentElement.dataset.theme = theme;
+                try { localStorage.setItem('tzTheme', theme); } catch (e) { /* no-op */ }
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', theme === 'light' ? '#ECECF0' : '#000000');
+            }, [theme]);
 
             const offset1 = useMemo(() => getOffsetHours(zone1.tz), [zone1.tz]);
             const offset2 = useMemo(() => getOffsetHours(zone2.tz), [zone2.tz]);
             const offsetDiff = offset1 - offset2;
             const absOffsetDiff = Math.abs(offsetDiff);
 
-            // Wave animation
+            // Wave animation + gentle easing of the clock hands toward their target
+            // angles. Hands glide (not jump) when the time changes — drag, Now,
+            // keyboard or a city swap. Shortest-path so 11:45 → 12:00 nudges forward.
             useEffect(() => {
                 let raf;
                 const start = Date.now();
+                const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const EASE = reduceMotion ? 1 : 0.22; // per-frame approach; ~Apple-soft settle (instant if Reduce Motion is on)
                 const animate = () => {
+                    const t1 = getAngle(zone1Ref.current.time);
+                    const t2 = getAngle(zone2Ref.current.time);
+                    const a1 = animA1Ref.current, a2 = animA2Ref.current;
+                    const d1 = ((t1 - a1 + 540) % 360) - 180;
+                    const d2 = ((t2 - a2 + 540) % 360) - 180;
+                    animA1Ref.current = Math.abs(d1) < 0.04 ? t1 : a1 + d1 * EASE;
+                    animA2Ref.current = Math.abs(d2) < 0.04 ? t2 : a2 + d2 * EASE;
                     setWavePhase(((Date.now() - start) / 3000) % 1);
                     raf = requestAnimationFrame(animate);
                 };
@@ -574,56 +719,113 @@
                 };
             }, [dragging, offsetDiff]);
 
-            // Slider handlers
-            const handleSliderStart = (e) => {
+            // Ruler scrub picker ----------------------------------------------
+            // Position the tick strip so time `t` sits under the fixed centre line.
+            const applyRulerTransform = useCallback((t) => {
+                const track = rulerTrackRef.current, cont = rulerRef.current;
+                if (!track || !cont) return;
+                const centerX = cont.clientWidth / 2;
+                const x = centerX - (t - RULER_H_MIN) * RULER_PXH;
+                track.style.transform = `translate3d(${x}px,0,0)`;
+            }, []);
+
+            // Keep the ruler synced to zone1's time whenever it isn't being dragged
+            // (Now button, city change, clock drag, keyboard). Picks the wrap-cycle
+            // nearest the current scrub position so it never jumps across midnight.
+            useEffect(() => {
+                if (rulerDragging) return;
+                let target = zone1.time;
+                const cur = rulerScrubRef.current;
+                while (target - cur > 12) target -= 24;
+                while (cur - target > 12) target += 24;
+                rulerScrubRef.current = target;
+                rulerLastSnapRef.current = (Math.round(target / RULER_SNAP) * RULER_SNAP) % 24;
+                applyRulerTransform(target);
+            }, [zone1.time, rulerDragging, mode24, applyRulerTransform]);
+
+            // Re-centre on viewport resize / rotation
+            useEffect(() => {
+                const onResize = () => applyRulerTransform(rulerScrubRef.current);
+                window.addEventListener('resize', onResize);
+                return () => window.removeEventListener('resize', onResize);
+            }, [applyRulerTransform]);
+
+            const handleRulerStart = (e) => {
                 e.preventDefault();
-                setSliderDragging(true);
                 const cX = e.clientX ?? (e.touches && e.touches[0]?.clientX);
-                sliderStartXRef.current = cX;
-                sliderAccumulatedRef.current = 0;
+                if (cX == null) return;
+                setRulerDragging(true);
+                rulerStartXRef.current = cX;
+                rulerStartScrubRef.current = rulerScrubRef.current;
             };
 
-            const handleSliderMove = (e) => {
-                const cX = e.clientX ?? (e.touches && e.touches[0]?.clientX);
-                if (cX == null || sliderStartXRef.current == null) return;
-                const dX = cX - sliderStartXRef.current;
-                sliderAccumulatedRef.current += dX;
-                sliderStartXRef.current = cX;
-                const halfHour = (offset1 % 1 !== 0) || (offset2 % 1 !== 0);
-                const inc = halfHour ? 0.5 : 1;
-                const px = halfHour ? 14 : 28;
-                if (Math.abs(sliderAccumulatedRef.current) < px) return;
-                const dir = sliderAccumulatedRef.current > 0 ? inc : -inc;
-                sliderAccumulatedRef.current = 0;
-                if ('vibrate' in navigator) navigator.vibrate(8);
-                applyTime1(zone1Ref.current.time + dir);
+            const processRulerDrag = () => {
+                const cX = rulerPendingXRef.current;
+                rulerPendingXRef.current = null;
+                if (cX == null || rulerStartXRef.current == null) return;
+                const dx = cX - rulerStartXRef.current;
+                let t = rulerStartScrubRef.current - dx / RULER_PXH;
+                // Infinite scroll: keep t in [0,24) by rebasing the drag origin.
+                // Seamless because the tick pattern repeats every 24h.
+                while (t < 0)   { t += 24; rulerStartScrubRef.current += 24; }
+                while (t >= 24) { t -= 24; rulerStartScrubRef.current -= 24; }
+                rulerScrubRef.current = t;
+                applyRulerTransform(t);
+                const snap = (Math.round(t / RULER_SNAP) * RULER_SNAP) % 24;
+                if (snap !== rulerLastSnapRef.current) {
+                    rulerLastSnapRef.current = snap;
+                    haptic();
+                    applyTime1(snap);
+                }
+            };
+
+            const handleRulerMove = (cX) => {
+                rulerPendingXRef.current = cX;
+                if (!rulerRafRef.current) {
+                    rulerRafRef.current = requestAnimationFrame(() => {
+                        processRulerDrag();
+                        rulerRafRef.current = null;
+                    });
+                }
             };
 
             useEffect(() => {
-                if (!sliderDragging) return;
-                const onMove = (e) => handleSliderMove(e);
-                const onEnd = () => {
-                    setSliderDragging(false);
-                    sliderStartXRef.current = null;
-                    sliderAccumulatedRef.current = 0;
-                };
+                if (!rulerDragging) return;
+                const onMouseMove = (e) => handleRulerMove(e.clientX);
                 const onTouchMove = (e) => {
                     if (e.touches.length > 0) {
                         e.preventDefault();
-                        handleSliderMove(e);
+                        handleRulerMove(e.touches[0].clientX);
                     }
                 };
-                window.addEventListener('mousemove', onMove);
+                const onEnd = () => {
+                    setRulerDragging(false);
+                    rulerStartXRef.current = null;
+                    if (rulerRafRef.current) { cancelAnimationFrame(rulerRafRef.current); rulerRafRef.current = null; }
+                };
+                window.addEventListener('mousemove', onMouseMove);
                 window.addEventListener('mouseup', onEnd);
                 window.addEventListener('touchmove', onTouchMove, { passive: false });
                 window.addEventListener('touchend', onEnd);
+                window.addEventListener('touchcancel', onEnd);
                 return () => {
-                    window.removeEventListener('mousemove', onMove);
+                    window.removeEventListener('mousemove', onMouseMove);
                     window.removeEventListener('mouseup', onEnd);
                     window.removeEventListener('touchmove', onTouchMove);
                     window.removeEventListener('touchend', onEnd);
+                    window.removeEventListener('touchcancel', onEnd);
                 };
-            }, [sliderDragging, offsetDiff, offset1, offset2]);
+            }, [rulerDragging, applyTime1, applyRulerTransform]);
+
+            const handleRulerKey = (e) => {
+                let d = 0;
+                if (e.key === 'ArrowRight') d = RULER_SNAP;
+                else if (e.key === 'ArrowLeft') d = -RULER_SNAP;
+                else return;
+                e.preventDefault();
+                haptic();
+                applyTime1(zone1.time + d);
+            };
 
             // Keyboard support on the clock SVG
             const handleKeyDown = (e) => {
@@ -668,24 +870,25 @@
             const z1Display = mode24 ? z1.display24 : z1.display12;
             const z2Display = mode24 ? z2.display24 : z2.display12;
 
-            const zone1Angle = getAngle(zone1.time);
-            const zone2Angle = getAngle(zone2.time);
+            const zone1Angle = animA1Ref.current;   // eased — hands glide to the target
+            const zone2Angle = animA2Ref.current;
             const zone1End = getCoords(zone1Angle, 130);
             const zone2End = getCoords(zone2Angle, 130);
-
-            // Diff text label position
-            const z1HC = Math.round(zone1.time) % 12;
-            const z2HC = Math.round(zone2.time) % 12;
-            const cwDist = (z2HC - z1HC + 12) % 12;
-            let midAngle;
-            if (cwDist <= 6 && cwDist > 0) {
-                midAngle = zone1Angle + ((zone2Angle - zone1Angle + 360) % 360) / 2;
-            } else if (cwDist > 6) {
-                midAngle = zone2Angle + ((zone1Angle - zone2Angle + 360) % 360) / 2;
-            } else {
-                midAngle = zone1Angle;
-            }
-            const textCoords = getCoords(midAngle, 232);
+            // Magnifier ring breathes with the eased angle: large (r22) on the hour to
+            // frame the number, shrinking to tightly focus the small 30-min dot at half past.
+            const ringRadius = (a) => {
+                const frac = ((((a + 90) / 30) % 1) + 1) % 1; // fractional hour at this angle
+                return 12 + 20 * Math.abs(frac - 0.5);         // 22 on the hour → 12 at half
+            };
+            const ring1R = ringRadius(zone1Angle);
+            const ring2R = ringRadius(zone2Angle);
+            // Stem stops at the ring's near edge; AM/PM rides inboard on the stem (never over the hours).
+            // Pull the stem back by the ring's half-stroke + the line's round-cap radius
+            // so the cap meets the ring's outer edge instead of poking inside it.
+            const zone1LineEnd = getCoords(zone1Angle, 130 - ring1R - 2.5);
+            const zone2LineEnd = getCoords(zone2Angle, 130 - ring2R - 2.5);
+            const zone1Badge = getCoords(zone1Angle, 86);
+            const zone2Badge = getCoords(zone2Angle, 86);
 
             // Aria-live message
             const liveMsg = `${zone1.city} ${z1.display24}, ${zone2.city} ${z2.display24}`;
@@ -716,13 +919,73 @@
                 );
             };
 
-            const hasHalfHour = (offset1 % 1 !== 0) || (offset2 % 1 !== 0);
+            // Static tick strip for the ruler (only the hour labels depend on 12/24h)
+            const rulerTicks = useMemo(() => {
+                const els = [];
+                for (let q = RULER_H_MIN * 4; q <= RULER_H_MAX * 4; q++) {
+                    const h = q / 4;
+                    const left = (h - RULER_H_MIN) * RULER_PXH;
+                    const isHour = q % 4 === 0;
+                    const isHalf = q % 2 === 0;
+                    const cls = isHour ? 'hour' : isHalf ? 'half' : 'q';
+                    els.push(<div key={`t${q}`} className={`ruler-tick ${cls}`} style={{ left: `${left}px` }} />);
+                    if (isHour) {
+                        const hh = ((h % 24) + 24) % 24;
+                        const label = mode24 ? hh : (hh % 12 === 0 ? 12 : hh % 12);
+                        els.push(<div key={`n${q}`} className="ruler-num" style={{ left: `${left}px` }}>{label}</div>);
+                    }
+                }
+                return els;
+            }, [mode24]);
+
+            const LIGHT = theme === 'light';
+            const pal = LIGHT ? {
+                zone1: '#C99A2E', zone2: '#3A3A3C',
+                badge1Fill: '#C99A2E', badge1Stroke: '#FFFFFF', badge1Text: '#FFFFFF',
+                badge2Fill: '#3A3A3C', badge2Stroke: '#FFFFFF', badge2Text: '#FFFFFF',
+                face: ['#FFFFFF', '#F1F1F1', '#D8D8D8'],
+                bezel: ['#FFFFFF', '#D2D2D2', '#A2A2A2'],
+                glowColor: '#000000', glowOpa: ['0.06', '0.02', '0'],
+                glossOpa: ['0', '0', '0'],
+                grainSlope: '0.05',
+                rim: '#000000', rimOpa: '0.05',
+                hub: '#9a9a9a', dot: '#c6c6c6', num: '#6e6e72', wave: '#C99A2E',
+            } : {
+                zone1: '#E8D44D', zone2: '#FFFFFF',
+                badge1Fill: '#D4C03A', badge1Stroke: '#2A2A2A', badge1Text: '#000000',
+                badge2Fill: '#F5F5F5', badge2Stroke: '#2A2A2A', badge2Text: '#000000',
+                face: ['#404040', '#2a2a2a', '#171717'],
+                bezel: ['#646464', '#2c2c2c', '#0b0b0b'],
+                glowColor: '#ffffff', glowOpa: ['0.05', '0.015', '0'],
+                glossOpa: ['0.13', '0.035', '0'],
+                grainSlope: '0.07',
+                rim: '#ffffff', rimOpa: '0.10',
+                hub: '#888888', dot: '#6f6f6f', num: '#9a9a9a', wave: '#E8D44D',
+            };
 
             return (
                 <div className="app-shell">
                     <header className="header">
                         <h1>Timezone Clock</h1>
                         <div className="header-actions">
+                            <button
+                                className="pill-btn"
+                                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '6px 12px' }}
+                                onClick={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))}
+                                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+                                title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+                            >
+                                {theme === 'dark' ? (
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="4.2" />
+                                        <path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" />
+                                    </svg>
+                                ) : (
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+                                    </svg>
+                                )}
+                            </button>
                             <button
                                 className="pill-btn"
                                 onClick={() => setMode24(v => !v)}
@@ -749,7 +1012,7 @@
                         <svg
                             ref={clockRef}
                             className={`clock-svg${dragging ? ' grabbing' : ''}`}
-                            viewBox="-80 -80 560 560"
+                            viewBox="-30 -30 460 460"
                             onMouseDown={handleStart}
                             onTouchStart={handleStart}
                             onKeyDown={handleKeyDown}
@@ -757,61 +1020,88 @@
                             role="application"
                             aria-label={`Timezone clock. ${liveMsg}. Use arrow keys to adjust ${zone1.city}, hold Alt for ${zone2.city}.`}
                         >
-                            <circle cx="200" cy="200" r="180" fill="#2A2A2A" stroke="none" />
+                            <defs>
+                                <radialGradient id="clockFace" cx="38%" cy="30%" r="82%">
+                                    <stop offset="0%" stopColor={pal.face[0]} />
+                                    <stop offset="55%" stopColor={pal.face[1]} />
+                                    <stop offset="100%" stopColor={pal.face[2]} />
+                                </radialGradient>
+                                <linearGradient id="clockBezel" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor={pal.bezel[0]} />
+                                    <stop offset="48%" stopColor={pal.bezel[1]} />
+                                    <stop offset="100%" stopColor={pal.bezel[2]} />
+                                </linearGradient>
+                                <radialGradient id="clockGlow" cx="50%" cy="50%" r="50%">
+                                    <stop offset="0%" stopColor={pal.glowColor} stopOpacity={pal.glowOpa[0]} />
+                                    <stop offset="62%" stopColor={pal.glowColor} stopOpacity={pal.glowOpa[1]} />
+                                    <stop offset="100%" stopColor={pal.glowColor} stopOpacity={pal.glowOpa[2]} />
+                                </radialGradient>
+                                <radialGradient id="dialGloss" cx="50%" cy="18%" r="64%">
+                                    <stop offset="0%" stopColor="#ffffff" stopOpacity={pal.glossOpa[0]} />
+                                    <stop offset="45%" stopColor="#ffffff" stopOpacity={pal.glossOpa[1]} />
+                                    <stop offset="100%" stopColor="#ffffff" stopOpacity={pal.glossOpa[2]} />
+                                </radialGradient>
+                                <filter id="dialGrain" x="0" y="0" width="100%" height="100%">
+                                    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="1" seed="7" stitchTiles="stitch" result="n" />
+                                    <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="d" />
+                                    <feComposite in="d" in2="SourceAlpha" operator="in" result="c" />
+                                    <feComponentTransfer in="c"><feFuncA type="linear" slope={pal.grainSlope} /></feComponentTransfer>
+                                </filter>
+                            </defs>
 
-                            {/* Wave arc between hands */}
+                            {/* Ambient glow lifts the dial off the black */}
+                            <circle cx="200" cy="200" r="238" fill="url(#clockGlow)" />
+                            {/* Beveled bezel ring (lit from top) */}
+                            <circle cx="200" cy="200" r="193" fill="url(#clockBezel)" />
+                            {/* Domed face */}
+                            <circle cx="200" cy="200" r="180" fill="url(#clockFace)" />
+                            {/* Fine grain texture */}
+                            <circle cx="200" cy="200" r="180" fill="#000" filter="url(#dialGrain)" />
+                            {/* Glossy top reflection */}
+                            <circle cx="200" cy="200" r="180" fill="url(#dialGloss)" />
+                            {/* Inner rim highlight */}
+                            <circle cx="200" cy="200" r="179" fill="none" stroke={pal.rim} strokeOpacity={pal.rimOpa} strokeWidth="1.5" />
+
+                            {/* A single solid pill pulses from the white hand toward the yellow hand */}
                             {(() => {
                                 if (absOffsetDiff === 0) return null;
                                 const r = 180;
-                                const yellowAhead = offsetDiff > 0;
-                                let startA, endA;
-                                if (yellowAhead) { startA = zone1Angle; endA = zone2Angle; }
-                                else { startA = zone2Angle; endA = zone1Angle; }
-                                const cwDiff = ((endA - startA + 360) % 360);
-                                const ccwDiff = 360 - cwDiff;
-                                let totalDiff = cwDiff;
-                                if (ccwDiff < cwDiff) {
-                                    [startA, endA] = [endA, startA];
-                                    totalDiff = ccwDiff;
-                                }
-                                const segs = [];
-                                const N = 60;
-                                for (let i = 0; i < N; i++) {
-                                    const sP = i / N;
-                                    const eP = (i + 1) / N;
-                                    const sA = startA + totalDiff * sP;
-                                    const eA = startA + totalDiff * eP;
-                                    const sC = getCoords(sA, r);
-                                    const eC = getCoords(eA, r);
-                                    const dist = Math.abs(sP - wavePhase);
-                                    const wW = 0.15;
-                                    const intensity = dist < wW ? Math.cos((dist / wW) * Math.PI * 0.5) : 0;
-                                    const opacity = intensity;
-                                    const sw = 6 + 2 * intensity;
-                                    const segDiff = ((eA - sA + 360) % 360);
-                                    const lg = segDiff > 180 ? 1 : 0;
-                                    segs.push(
-                                        <path
-                                            key={i}
-                                            d={`M ${sC.x} ${sC.y} A ${r} ${r} 0 ${lg} 1 ${eC.x} ${eC.y}`}
-                                            fill="none"
-                                            stroke="#888"
-                                            strokeWidth={sw}
-                                            strokeLinecap="round"
-                                            opacity={opacity}
-                                        />
-                                    );
-                                }
-                                return <g>{segs}</g>;
+                                const aY = zone1Angle; // yellow hand
+                                const aW = zone2Angle; // white hand
+                                // Direction encodes the offset sign: yellow ahead -> forward (CW),
+                                // yellow behind -> backward (CCW). Always flows white -> yellow.
+                                const totalDiff = offsetDiff > 0
+                                    ? (aY - aW + 360) % 360
+                                    : -(((aW - aY) % 360 + 360) % 360);
+                                if (totalDiff === 0) return null;
+                                const sweep = totalDiff >= 0 ? 1 : 0;
+                                // Travel range extended past both ends so the loop restarts with the
+                                // pill fully off-path — seamless, no pop and no gradient.
+                                const pill = 0.15;
+                                const center = -pill + wavePhase * (1 + 2 * pill);
+                                const s = Math.max(0, center - pill / 2);
+                                const e = Math.min(1, center + pill / 2);
+                                if (e <= s) return null; // pill is off the path
+                                const sC = getCoords(aW + totalDiff * s, r);
+                                const eC = getCoords(aW + totalDiff * e, r);
+                                const large = Math.abs(totalDiff * (e - s)) > 180 ? 1 : 0;
+                                return (
+                                    <path
+                                        d={`M ${sC.x} ${sC.y} A ${r} ${r} 0 ${large} ${sweep} ${eC.x} ${eC.y}`}
+                                        fill="none"
+                                        stroke={pal.wave}
+                                        strokeWidth="4"
+                                        strokeLinecap="round"
+                                        opacity="0.9"
+                                    />
+                                );
                             })()}
-
-                            <circle cx="200" cy="200" r="8" fill="#888" />
 
                             {/* Half-hour dots between every hour mark */}
                             {[0,1,2,3,4,5,6,7,8,9,10,11].map((i) => {
                                 const a = i * 30 + 15 - 90;
                                 const c = getCoords(a, 130);
-                                return <circle key={`hh-${i}`} cx={c.x} cy={c.y} r="3.5" fill="#444" />;
+                                return <circle key={`hh-${i}`} cx={c.x} cy={c.y} r="4" fill={pal.dot} />;
                             })}
 
                             {/* Hour numbers */}
@@ -823,7 +1113,7 @@
                                         x={c.x} y={c.y}
                                         textAnchor="middle" dominantBaseline="middle"
                                         fontSize="24" fontWeight="700"
-                                        fill="#9a9a9a">
+                                        fill={pal.num}>
                                         {h}
                                     </text>
                                 );
@@ -831,26 +1121,17 @@
 
                             {/* Zone 2 hand (white) */}
                             <g className={`clock-hand${dragging === 'zone2' ? ' dragging' : ''}`}>
-                                <line x1="200" y1="200" x2={zone2End.x} y2={zone2End.y}
-                                    stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-                                <circle cx={zone2End.x} cy={zone2End.y} r="22" fill="#fff" />
-                                <text x={zone2End.x} y={zone2End.y}
-                                    textAnchor="middle" dominantBaseline="middle"
-                                    fontSize="22" fontWeight="700" fill="#000">
-                                    {Math.floor(zone2.time) % 12 || 12}
-                                </text>
+                                <line x1="200" y1="200" x2={zone2LineEnd.x} y2={zone2LineEnd.y}
+                                    stroke={pal.zone2} strokeWidth="4" strokeLinecap="round" />
+                                <circle cx={zone2End.x} cy={zone2End.y} r={ring2R} fill="none" stroke={pal.zone2} strokeWidth="2.5" />
                                 {!mode24 && (
                                     <g>
-                                        <rect
-                                            x={zone2End.x + ((Math.floor(zone2.time) % 12 || 12) >= 10 ? 14 : 8)}
-                                            y={zone2End.y - 15}
-                                            width="28" height="16" rx="8" ry="8"
-                                            fill="#F5F5F5" stroke="#2A2A2A" strokeWidth="1.5" />
-                                        <text
-                                            x={zone2End.x + ((Math.floor(zone2.time) % 12 || 12) >= 10 ? 28 : 22)}
-                                            y={zone2End.y - 7}
+                                        <rect x={zone2Badge.x - 12} y={zone2Badge.y - 7}
+                                            width="24" height="14" rx="7" ry="7"
+                                            fill={pal.badge2Fill} stroke={pal.badge2Stroke} strokeWidth="1.5" />
+                                        <text x={zone2Badge.x} y={zone2Badge.y}
                                             textAnchor="middle" dominantBaseline="middle"
-                                            fontSize="10" fontWeight="700" fill="#000">
+                                            fontSize="9" fontWeight="700" fill={pal.badge2Text}>
                                             {z2.ampm}
                                         </text>
                                     </g>
@@ -859,38 +1140,26 @@
 
                             {/* Zone 1 hand (yellow) */}
                             <g className={`clock-hand${dragging === 'zone1' ? ' dragging' : ''}`}>
-                                <line x1="200" y1="200" x2={zone1End.x} y2={zone1End.y}
-                                    stroke="#E8D44D" strokeWidth="4" strokeLinecap="round" />
-                                <circle cx={zone1End.x} cy={zone1End.y} r="22" fill="#E8D44D" />
-                                <text x={zone1End.x} y={zone1End.y}
-                                    textAnchor="middle" dominantBaseline="middle"
-                                    fontSize="22" fontWeight="700" fill="#000">
-                                    {Math.floor(zone1.time) % 12 || 12}
-                                </text>
+                                <line x1="200" y1="200" x2={zone1LineEnd.x} y2={zone1LineEnd.y}
+                                    stroke={pal.zone1} strokeWidth="4" strokeLinecap="round" />
+                                <circle cx={zone1End.x} cy={zone1End.y} r={ring1R} fill="none" stroke={pal.zone1} strokeWidth="2.5" />
                                 {!mode24 && (
                                     <g>
-                                        <rect
-                                            x={zone1End.x + ((Math.floor(zone1.time) % 12 || 12) >= 10 ? 14 : 8)}
-                                            y={zone1End.y - 15}
-                                            width="28" height="16" rx="8" ry="8"
-                                            fill="#D4C03A" stroke="#2A2A2A" strokeWidth="1.5" />
-                                        <text
-                                            x={zone1End.x + ((Math.floor(zone1.time) % 12 || 12) >= 10 ? 28 : 22)}
-                                            y={zone1End.y - 7}
+                                        <rect x={zone1Badge.x - 12} y={zone1Badge.y - 7}
+                                            width="24" height="14" rx="7" ry="7"
+                                            fill={pal.badge1Fill} stroke={pal.badge1Stroke} strokeWidth="1.5" />
+                                        <text x={zone1Badge.x} y={zone1Badge.y}
                                             textAnchor="middle" dominantBaseline="middle"
-                                            fontSize="10" fontWeight="700" fill="#000">
+                                            fontSize="9" fontWeight="700" fill={pal.badge1Text}>
                                             {z1.ampm}
                                         </text>
                                     </g>
                                 )}
                             </g>
 
-                            {/* Diff label */}
-                            <text x={textCoords.x} y={textCoords.y}
-                                textAnchor="middle" dominantBaseline="middle"
-                                fontSize="20" fontWeight="700" fill="#ccc">
-                                {offsetDiff > 0 ? '+' : offsetDiff < 0 ? '−' : ''}{formatOffsetDiff(offsetDiff)}
-                            </text>
+                            {/* Center hub */}
+                            <circle cx="200" cy="200" r="8" fill={pal.hub} />
+
                         </svg>
                     </div>
 
@@ -910,12 +1179,12 @@
                                     onChange={(e) => updateZone1(e.target.value)}
                                     aria-label="Select first city"
                                 >
-                                    {CITIES.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+                                    {CITIES.map(c => <option key={c.name} value={c.name}>{c.name} ({c.code})</option>)}
                                 </select>
                                 <span className="zone-select-caret" aria-hidden="true">▾</span>
                             </div>
                             <div className="zone-time yellow">
-                                <span className="zone-time-main">{z1Display}</span>
+                                <span className="zone-time-main" key={z1Display}>{z1Display}</span>
                                 {!mode24 && <span className="zone-time-suffix">{z1.ampm}</span>}
                             </div>
                             <div className="zone-tz-label">UTC{offset1 >= 0 ? '+' : ''}{offset1}</div>
@@ -930,12 +1199,12 @@
                                     onChange={(e) => updateZone2(e.target.value)}
                                     aria-label="Select second city"
                                 >
-                                    {CITIES.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+                                    {CITIES.map(c => <option key={c.name} value={c.name}>{c.name} ({c.code})</option>)}
                                 </select>
                                 <span className="zone-select-caret" aria-hidden="true">▾</span>
                             </div>
                             <div className="zone-time white">
-                                <span className="zone-time-main">{z2Display}</span>
+                                <span className="zone-time-main" key={z2Display}>{z2Display}</span>
                                 {!mode24 && <span className="zone-time-suffix">{z2.ampm}</span>}
                             </div>
                             <div className="zone-tz-label">UTC{offset2 >= 0 ? '+' : ''}{offset2}</div>
@@ -943,18 +1212,20 @@
                     </div>
 
                     <div
-                        className={`slider${sliderDragging ? ' grabbing' : ''}`}
-                        onMouseDown={handleSliderStart}
-                        onTouchStart={handleSliderStart}
+                        className={`ruler${rulerDragging ? ' grabbing' : ''}`}
+                        ref={rulerRef}
+                        onMouseDown={handleRulerStart}
+                        onTouchStart={handleRulerStart}
+                        onKeyDown={handleRulerKey}
+                        tabIndex={0}
                         role="slider"
-                        aria-label="Drag horizontally to nudge time"
+                        aria-label="Scrub time. Drag left or right, or use arrow keys."
                         aria-valuetext={liveMsg}
                     >
-                        <div className="slider-track" />
-                        <div className="slider-tick" />
-                        <div className="slider-label">
-                            {sliderDragging ? '← Slide to adjust →' : 'Drag to rotate time'}
+                        <div className={`ruler-track${rulerDragging ? ' dragging' : ''}`} ref={rulerTrackRef}>
+                            {rulerTicks}
                         </div>
+                        <div className="ruler-center" aria-hidden="true" />
                     </div>
 
                     <div className="footer">
