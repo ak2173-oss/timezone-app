@@ -411,13 +411,24 @@
     <script type="text/babel">
         const { useState, useRef, useEffect, useMemo, useCallback } = React;
 
-        // Cross-platform haptic tick.
-        //  • Android / browsers with the Vibration API  -> navigator.vibrate
-        //  • iOS Safari (17.4+) -> toggle a hidden native <input switch>, which
-        //    fires a subtle Taptic tick. Best-effort: silent where unsupported.
-        //  • For reliable iOS haptics, wrap in Capacitor + @capacitor/haptics later.
+        // Cross-platform haptic tick. Tries the strongest real haptic available:
+        //  • Native iOS/Android (Capacitor) -> @capacitor/haptics Taptic Engine
+        //    (the genuine ratchet feel — required on iOS 26.5+, where the web
+        //    switch hack no longer fires programmatically).
+        //  • Android / browsers with the Vibration API -> navigator.vibrate.
+        //  • iOS Safari 17.4–26.4 -> toggle a hidden native <input switch> for a
+        //    subtle Taptic tick (graceful no-op everywhere else, incl. QR preview).
         const haptic = (() => {
             let sw = null;
+            // Capacitor injects window.Capacitor (+ Plugins.Haptics) only inside the
+            // native shell; in Safari/desktop this stays null and we use web fallbacks.
+            const nativeHaptics = () => {
+                const C = (typeof window !== 'undefined') ? window.Capacitor : null;
+                if (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Haptics) {
+                    return C.Plugins.Haptics;
+                }
+                return null;
+            };
             const ensure = () => {
                 if (sw || typeof document === 'undefined') return sw;
                 try {
@@ -435,13 +446,26 @@
                 } catch (e) { /* no-op */ }
                 return sw;
             };
-            return (ms = 6) => {
+            const webFallback = (ms) => {
                 if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
                     navigator.vibrate(ms);
                 }
                 const i = ensure();
                 if (i) { try { i.click(); if (i.blur) i.blur(); } catch (e) { /* no-op */ } }
             };
+            // Default tick = a light "selection" ratchet (the picker/scrub feel).
+            const fn = (ms = 6) => {
+                const H = nativeHaptics();
+                if (H) { try { H.selectionChanged(); return; } catch (e) { /* fall through */ } }
+                webFallback(ms);
+            };
+            // Stronger detent — use for snaps/landmarks. style: LIGHT | MEDIUM | HEAVY.
+            fn.impact = (style = 'LIGHT', ms = 10) => {
+                const H = nativeHaptics();
+                if (H) { try { H.impact({ style }); return; } catch (e) { /* fall through */ } }
+                webFallback(ms);
+            };
+            return fn;
         })();
 
         // Ruler scrub constants

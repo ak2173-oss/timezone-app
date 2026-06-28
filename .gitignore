@@ -11,6 +11,14 @@ Thumbs.db
 # Local dev server logs
 nohup.out
 
+# Node / Capacitor
+node_modules/
+www/
+ios/App/Pods/
+ios/App/App/public/
+ios/App/build/
+*.log
+
 # Playwright / test output
 .playwright-mcp/
 desktop-*.png
