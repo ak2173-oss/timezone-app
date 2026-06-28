@@ -1,0 +1,48 @@
+# Codemagic CI — builds an UNSIGNED .ipa of the Capacitor app on a cloud Mac.
+# No certificates needed here: SideStore / Sideloadly re-signs the .ipa with your
+# free Apple ID when you install it on the iPhone. (For the TestFlight path later,
+# swap this for Codemagic's managed code-signing + app_store_connect publishing.)
+#
+# Usage: push this repo to GitHub, connect it in Codemagic, run the workflow.
+# The .ipa lands in the build artifacts — download it to Windows, feed to SideStore.
+
+workflows:
+  ios-unsigned:
+    name: Timezone Clock — iOS (unsigned, for sideload)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      node: 20
+      xcode: latest
+    scripts:
+      - name: Install JS deps
+        script: npm ci
+      - name: Stage web + sync Capacitor
+        script: |
+          npm run sync:web
+          npx cap sync ios
+      - name: CocoaPods
+        script: |
+          cd ios/App
+          pod install
+      - name: Build unsigned archive
+        script: |
+          cd ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/App.xcarchive \
+            archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package .ipa (unsigned)
+        script: |
+          cd ios/App/build
+          mkdir -p Payload
+          cp -R App.xcarchive/Products/Applications/App.app Payload/App.app
+          zip -r TimezoneClock-unsigned.ipa Payload
+    artifacts:
+      - ios/App/build/*.ipa

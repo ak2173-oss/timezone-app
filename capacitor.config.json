@@ -1,0 +1,8 @@
+{
+  "appId": "com.zaffrestudios.timezoneclock",
+  "appName": "Timezone Clock",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "always"
+  }
+}
