@@ -2,14 +2,16 @@
   "name": "timezone-clock",
   "version": "1.0.0",
   "private": true,
-  "description": "Visual two-city timezone comparison clock — web app + Capacitor iOS wrapper for real Taptic haptics.",
+  "description": "Visual two-city timezone comparison clock — web app + Capacitor iOS/Android wrappers for real Taptic/vibration haptics.",
   "license": "MIT",
   "scripts": {
     "sync:web": "node scripts/copy-web.mjs",
     "cap:sync": "npm run sync:web && cap sync",
-    "cap:ios": "npm run sync:web && cap sync ios && cap open ios"
+    "cap:ios": "npm run sync:web && cap sync ios && cap open ios",
+    "cap:android": "npm run sync:web && cap sync android && cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.1",
     "@capacitor/core": "^6.2.0",
     "@capacitor/haptics": "^6.0.2",
     "@capacitor/ios": "^6.2.0"

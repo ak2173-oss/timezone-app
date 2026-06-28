@@ -46,3 +46,24 @@ workflows:
           zip -r TimezoneClock-unsigned.ipa Payload
     artifacts:
       - ios/App/build/*.ipa
+
+  android-debug:
+    name: Timezone Clock — Android (debug APK, installs directly)
+    instance_type: linux_x2
+    max_build_duration: 30
+    environment:
+      node: 20
+    scripts:
+      - name: Install JS deps
+        script: npm ci
+      - name: Stage web + sync Capacitor
+        script: |
+          npm run sync:web
+          npx cap sync android
+      - name: Build debug APK
+        script: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+    artifacts:
+      - android/app/build/outputs/**/*.apk

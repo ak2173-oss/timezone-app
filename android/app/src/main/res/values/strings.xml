@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Timezone Clock</string>
+    <string name="title_activity_main">Timezone Clock</string>
+    <string name="package_name">com.zaffrestudios.timezoneclock</string>
+    <string name="custom_url_scheme">com.zaffrestudios.timezoneclock</string>
+</resources>
